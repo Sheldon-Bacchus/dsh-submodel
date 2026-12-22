@@ -2849,6 +2849,7 @@ function monitorFixture(options = {}) {
   const clock = {
     setTimeout(fn, delay) { const id = ++serial; timers.set(id, { fn, at: now + delay }); return id; },
     clearTimeout(id) { timers.delete(id); },
+    now: () => now,
   };
   function advance(ms) {
     const end = now + ms;
@@ -2898,7 +2899,8 @@ function monitorFixture(options = {}) {
     : { executable: () => definition, execute };
   const ctx = { on, get: name => services[name], tools };
   const caller = new AbortController();
-  const watchdog = installWatchdog({ ctx, parent, config, nativeDefinition: definition, modelGroups: options.modelGroups, clock });
+  const watchdog = installWatchdog({ ctx, parent, config, nativeDefinition: definition, modelGroups: options.modelGroups,
+    availability: options.availability, clock });
   function begin(name, route = WATCH_PRIMARY, tier = 'expert') {
     return watchdog.begin({ name, prompt: 'task', description: 'Fixture task', reasoning_effort: 'max' }, route, tier, { signal: caller.signal });
   }
@@ -2940,7 +2942,7 @@ function monitorFixture(options = {}) {
       },
     };
   }
-  return { watchdog, config, grant, begin, childFor, advance, timers, calls, parentMessages, emit, caller,
+  return { watchdog, config, grant, begin, childFor, advance, now: () => now, timers, calls, parentMessages, emit, caller,
     assertClean() {
       assertEqual(timers.size, 0);
       watchdog.dispose();
@@ -3787,6 +3789,201 @@ await check('设置页文案：页面引用的文案键在字典里都存在', (
 });
 
 // ── 输出 ─────────────────────────────────────────────────────────────────────
+// ── 15. Optional read-only external availability hint ─────────────────────────
+const availabilityCandidates = [
+  { provider: 'synthetic-provider', model: 'example-a' },
+  { provider: 'synthetic-provider', model: 'example-b' },
+  { provider: 'synthetic-provider', model: 'example-c' },
+];
+const unavailableRecord = (nowMs = 1000) => ({
+  status: 'unavailable', observedAt: nowMs, validUntil: nowMs + 4000,
+  stale: false, refreshFailed: false, exact: true,
+});
+
+await check('availability filter: missing or unknown hints keep every candidate in order', () => {
+  const missing = policy.filterCandidatesByAvailability(availabilityCandidates, undefined, { nowMs: 1000 });
+  assertEqual(missing.candidates, availabilityCandidates);
+  assertEqual(missing.skipped, []);
+  assertEqual(missing.allUnavailable, false);
+  for (const status of ['unknown', 'available']) {
+    const result = policy.filterCandidatesByAvailability(availabilityCandidates, {
+      getAvailability: () => ({ status, observedAt: 1000, validUntil: 5000 }),
+    }, { nowMs: 1000 });
+    assertEqual(result.candidates, availabilityCandidates);
+    assertEqual(result.skipped, []);
+  }
+});
+
+await check('availability filter: only a fresh explicit unavailable candidate is skipped', () => {
+  const hint = {
+    getAvailability(route, nowMs) {
+      return route.model === 'example-b'
+        ? { status: 'unavailable', observedAt: nowMs, validUntil: nowMs + 5000, stale: false, refreshFailed: false, exact: true }
+        : { status: 'available', observedAt: nowMs, validUntil: nowMs + 5000 };
+    },
+  };
+  const result = policy.filterCandidatesByAvailability(availabilityCandidates, hint, { nowMs: 2000 });
+  assertEqual(result.candidates, [availabilityCandidates[0], availabilityCandidates[2]]);
+  assertEqual(result.skipped, [availabilityCandidates[1]]);
+  assertEqual(result.allUnavailable, false);
+  const boundary = policy.filterCandidatesByAvailability([availabilityCandidates[1]], {
+    getAvailability: () => ({ status: 'unavailable', observedAt: 2000 + 60_000, validUntil: 999_999 }),
+  }, { nowMs: 2000 });
+  assertEqual(boundary.candidates, [availabilityCandidates[1]], 'equal future skew boundary still trusted');
+});
+
+await check('availability filter: stale, expired, future-skewed, malformed and throwing hints fail open', () => {
+  for (const bad of [
+    { status: 'unavailable', observedAt: 1000, validUntil: 2000 },
+    { status: 'unavailable', observedAt: 2000 + 60_001, validUntil: 999_999 },
+    { status: 'unavailable', observedAt: 1000, validUntil: 5000, stale: true },
+    { status: 'unavailable', observedAt: 1000, validUntil: 5000, refreshFailed: true },
+    { status: 'unavailable', observedAt: 1000, validUntil: 5000, exact: false },
+    { status: 'unavailable', observedAt: '1000', validUntil: 5000 },
+    { status: 'unavailable', observedAt: 1000, validUntil: Number.POSITIVE_INFINITY },
+    null,
+    'unavailable',
+    [],
+  ]) {
+    const result = policy.filterCandidatesByAvailability([availabilityCandidates[1]], {
+      getAvailability: () => bad,
+    }, { nowMs: 2000 });
+    assertEqual(result.candidates, [availabilityCandidates[1]]);
+    assertEqual(result.skipped, []);
+  }
+  const throwing = policy.filterCandidatesByAvailability(availabilityCandidates, {
+    getAvailability() { throw new Error('hint failed'); },
+  }, { nowMs: 2000 });
+  assertEqual(throwing.candidates, availabilityCandidates);
+  const malformed = policy.filterCandidatesByAvailability(availabilityCandidates, 42, { nowMs: 2000 });
+  assertEqual(malformed.candidates, availabilityCandidates);
+});
+
+await check('availability filter: snapshot entries and isAvailable hints preserve safety rules', () => {
+  const snapshotHint = {
+    generatedAt: 1000,
+    entries: [
+      { provider: 'synthetic-provider', model: 'example-b', ...unavailableRecord(), fetchedAt: 1000 },
+      { provider: 'synthetic-provider', model: 'example-c', status: 'available', fetchedAt: 1000, validUntil: 5000 },
+    ],
+  };
+  const sparse = policy.filterCandidatesByAvailability(availabilityCandidates, snapshotHint, { nowMs: 2000 });
+  assertEqual(sparse.candidates, [availabilityCandidates[0], availabilityCandidates[2]]);
+  assertEqual(sparse.skipped, [availabilityCandidates[1]]);
+  // Multiple accounts: one fresh unavailable account is not enough to skip the route.
+  const mixedAccounts = {
+    generatedAt: 1000,
+    entries: [
+      { provider: 'synthetic-provider', model: 'example-b', ...unavailableRecord(), fetchedAt: 1000 },
+      { provider: 'synthetic-provider', model: 'example-b', status: 'available', fetchedAt: 1000, validUntil: 5000 },
+    ],
+  };
+  assertEqual(
+    policy.filterCandidatesByAvailability([availabilityCandidates[1]], mixedAccounts, { nowMs: 2000 }).candidates,
+    [availabilityCandidates[1]],
+  );
+  const falseHint = { generatedAt: 1000, isAvailable: () => false };
+  const all = policy.filterCandidatesByAvailability(availabilityCandidates, falseHint, { nowMs: 2000 });
+  assertEqual(all.allUnavailable, true);
+  assertEqual(all.candidates, availabilityCandidates);
+  assertEqual(all.skipped.length, availabilityCandidates.length);
+  const noTimestamp = { isAvailable: () => false };
+  assertEqual(
+    policy.filterCandidatesByAvailability(availabilityCandidates, noTimestamp, { nowMs: 2000 }).candidates,
+    availabilityCandidates,
+  );
+});
+
+await check('availability filter: all unavailable returns an explicit flag, never injects a new model', () => {
+  const result = policy.filterCandidatesByAvailability(availabilityCandidates, {
+    getAvailability: () => ({
+      status: 'unavailable', observedAt: 1000, validUntil: 5000,
+      alternatives: [{ provider: 'synthetic-injected', model: 'invented' }],
+    }),
+  }, { nowMs: 2000 });
+  assertEqual(result.allUnavailable, true);
+  assertEqual(result.candidates, availabilityCandidates);
+  assertEqual(result.candidates.some((route) => route.provider === 'synthetic-injected'), false);
+  const partial = policy.filterCandidatesByAvailability(availabilityCandidates, {
+    getAvailability(route) {
+      return route.model === 'example-a'
+        ? { status: 'unavailable', observedAt: 1000, validUntil: 5000, candidate: { provider: 'synthetic-injected', model: 'invented' } }
+        : { status: 'unknown', observedAt: 1000 };
+    },
+  }, { nowMs: 2000 });
+  assertEqual(partial.candidates, availabilityCandidates.slice(1));
+  assertEqual(partial.candidates.some((route) => route.provider === 'synthetic-injected'), false);
+});
+
+const availabilityGroupLast = { provider: 'synthetic-other', model: 'example-last' };
+const availabilityGroups = { executors: [], experts: [...groupOrder, availabilityGroupLast] };
+const availabilityAllowed = [groupFirst, groupNext, availabilityGroupLast];
+
+async function availabilityFailover(availability, extra = {}) {
+  const world = monitorFixture({
+    modelGroups: availabilityGroups, allowedModels: availabilityAllowed,
+    watchdog: { tiers: ['expert'] }, availability, ...extra,
+  });
+  const ticket = world.begin('ordinary', WATCH_PRIMARY, 'expert');
+  const run = world.childFor(ticket);
+  world.watchdog.finish(ticket, run.receipt);
+  const retryPolicy = exhaustGroupRetries(run, WATCH_PRIMARY);
+  run.fail({ retryPolicy });
+  await flush();
+  const args = world.calls.length > 0 ? JSON.parse(world.calls[0].calls[0].arguments) : undefined;
+  const callCount = world.calls.length;
+  world.assertClean();
+  return { args, callCount };
+}
+
+await check('watchdog availability hook: default and unknown hints keep original next candidate', async () => {
+  for (const availability of [
+    undefined,
+    { getAvailability: (route, nowMs) => ({ status: 'unknown', observedAt: nowMs }) },
+    { getAvailability: (route, nowMs) => ({ status: 'unavailable', observedAt: nowMs + 60_001, validUntil: nowMs + 999_999 }) },
+    { getAvailability: (route, nowMs) => ({ status: 'unavailable', observedAt: nowMs, validUntil: nowMs }) },
+    { getAvailability() { throw new Error('unavailable feedback broken'); } },
+  ]) {
+    const { args } = await availabilityFailover(availability);
+    assertEqual([args?.provider, args?.model], [groupNext.provider, groupNext.model]);
+  }
+});
+
+await check('watchdog availability hook: fresh unavailable candidate is skipped to the next configured route', async () => {
+  const availability = {
+    getAvailability(route, nowMs) {
+      if (route.provider === groupNext.provider && route.model === groupNext.model) {
+        return { status: 'unavailable', observedAt: nowMs, validUntil: nowMs + 60_000, stale: false, refreshFailed: false, exact: true };
+      }
+      return { status: 'available', observedAt: nowMs, validUntil: nowMs + 60_000 };
+    },
+  };
+  const { args, callCount } = await availabilityFailover(availability);
+  assertEqual(callCount, 1);
+  assertEqual([args?.provider, args?.model], [availabilityGroupLast.provider, availabilityGroupLast.model]);
+});
+
+await check('watchdog availability hook: all unavailable preserves original order without looping', async () => {
+  const availability = {
+    getAvailability(route, nowMs) {
+      return { status: 'unavailable', observedAt: nowMs, validUntil: nowMs + 60_000 };
+    },
+  };
+  const { args, callCount } = await availabilityFailover(availability);
+  assertEqual(callCount, 1);
+  assertEqual([args?.provider, args?.model], [groupNext.provider, groupNext.model]);
+});
+
+await check('watchdog availability hook: hint never bypasses host authorization', async () => {
+  const availability = {
+    getAvailability(route, nowMs) {
+      return { status: 'unavailable', observedAt: nowMs, validUntil: nowMs + 60_000 };
+    },
+  };
+  const { callCount } = await availabilityFailover(availability, { unauthorized: true });
+  assertEqual(callCount, 0);
+});
+
 const failed = results.filter((r) => !r.ok);
 process.stdout.write(`${JSON.stringify({ total: results.length, failed: failed.length, results }, null, 2)}\n`);
 process.exit(failed.length === 0 ? 0 : 1);
