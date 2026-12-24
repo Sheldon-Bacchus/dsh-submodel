@@ -341,7 +341,7 @@ pwsh scripts/dsh-docker.ps1 verify  # 离线自检：确认插件能在真实 DS
 
 | 检查 | 结果 |
 |---|---|
-| fixture | **228** 条断言，`failed: 0` |
+| fixture | **235** 条断言，`failed: 0` |
 | Python 驱动 | **7** 个用例 `OK` |
 | 公共 profile 冒烟 | **21** 条断言，`failed: 0` |
 

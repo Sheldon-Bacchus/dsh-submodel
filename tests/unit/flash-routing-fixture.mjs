@@ -5474,6 +5474,227 @@ await check('P2-5/P2-6: 显式 executeRoute 不被启发式覆盖；外层 stale
     'whitespace-only role name must be rejected on server to match client.js');
 });
 
+await check('R3-P1-1: legacy executor 缺省/显式 max 在解析、预览与派发三处都受三轴保护', async () => {
+  const legacyExecutor = { provider: 'synthetic-provider', model: 'example-exec', reasoningEffort: 'max' };
+  for (const executorRow of [legacyExecutor, { provider: 'synthetic-provider', model: 'example-exec' }]) {
+    const blocked = policy.resolveDelegationArgs({ prompt: 'x' }, 'boss', executorRow, undefined, {
+      effortPolicy: DEFAULT_POLICY,
+    });
+    assertEqual(
+      [blocked.ok, blocked.appliedEffort, blocked.effortSource, blocked.effectiveProtected, blocked.released, blocked.reasons],
+      [true, 'max', 'legacy-executor', true, false, ['model_protected']],
+      'legacy executor 的 max（含缺省）必须作为模型轴受保护档位',
+    );
+    const released = policy.resolveDelegationArgs({ prompt: 'x', allow_protected: true }, 'boss', executorRow, undefined, {
+      effortPolicy: DEFAULT_POLICY,
+    });
+    assertEqual([released.effectiveProtected, released.released, released.reasons],
+      [true, true, ['model_protected']]);
+  }
+  const explicitMax = policy.resolveDelegationArgs({ prompt: 'x', reasoning_effort: 'max' }, 'boss', legacyExecutor, undefined, {
+    effortPolicy: DEFAULT_POLICY,
+  });
+  assertEqual([explicitMax.effectiveProtected, explicitMax.released], [true, false]);
+  assert(explicitMax.reasons.includes('protected_effort'));
+
+  const legacySnap = config.routingSnapshot({
+    executor: legacyExecutor,
+    texts: {},
+  });
+  const blockedPreview = policy.previewDelegation({ prompt: 'x' }, legacySnap);
+  assertEqual(
+    [blockedPreview.ok, blockedPreview.error?.code, blockedPreview.protected, blockedPreview.released,
+      blockedPreview.activationCount, blockedPreview.appliedEffort],
+    [false, 'protected', true, false, 0, 'max'],
+    'legacy executor max 预览必须与派发同判定并被拒',
+  );
+  assert(blockedPreview.reasons.includes('model_protected'));
+  const releasedPreview = policy.previewDelegation({ prompt: 'x', allow_protected: true }, legacySnap);
+  assertEqual([releasedPreview.ok, releasedPreview.protected, releasedPreview.released], [true, true, true]);
+
+  const handlerBlocked = p2xDelegate({ executor: legacyExecutor, modelGroups: undefined, revision: undefined });
+  let handlerError;
+  try {
+    await handlerBlocked.tool.execute({ prompt: 'TASK' }, p2xExec());
+  } catch (error) {
+    handlerError = error;
+  }
+  assert(handlerError !== undefined, 'legacy executor max 缺省必须被 delegate_task 拒绝');
+  assertEqual(
+    [handlerError.code, handlerError.appliedEffort, handlerError.routeSource, handlerError.activationCount],
+    ['protected', 'max', 'legacy', 0],
+  );
+  assertEqual(handlerError.reasons, ['model_protected']);
+  assertEqual([handlerBlocked.calls.length, handlerBlocked.begins.length], [0, 0], '被拒首派必须零激活、零登记');
+  const handlerAllowed = p2xDelegate({ executor: legacyExecutor, modelGroups: undefined, revision: undefined });
+  await handlerAllowed.tool.execute({ prompt: 'TASK', allow_protected: true }, p2xExec());
+  assertEqual(handlerAllowed.calls.length, 1);
+  assertEqual(handlerAllowed.calls[0].parsed.reasoning_effort, 'max');
+});
+
+await check('R3-P1-2: snapshot.effortPolicy 缺省时预览沿用默认策略参与保护判定，null 仍 fail-closed', () => {
+  const omittedRevision = policy.computeRoutingRevision({
+    modelGroups: P1_GROUPS, expertRoles: p1Snap.expertRoles, effortPolicy: undefined, watchdog: p1Snap.watchdog,
+  });
+  assertEqual(omittedRevision, p1Snap.revision, '缺省策略与默认策略必须得到同一份 revision');
+  const omitted = { ...p1Snap, effortPolicy: undefined, revision: omittedRevision };
+  const blocked = policy.previewDelegation({ prompt: 'x', reasoning_effort: 'max' }, omitted);
+  assertEqual(
+    [blocked.ok, blocked.protected, blocked.released, blocked.error?.code, blocked.reasons],
+    [false, true, false, 'protected', ['protected_effort']],
+    'effortPolicy: undefined 的快照在预览中不得跳过保护判定',
+  );
+  const allowed = policy.previewDelegation({ prompt: 'x', reasoning_effort: 'max', allow_protected: true }, omitted);
+  assertEqual([allowed.ok, allowed.protected, allowed.released], [true, true, true]);
+
+  const nullRevision = policy.computeRoutingRevision({
+    modelGroups: P1_GROUPS, expertRoles: p1Snap.expertRoles, effortPolicy: null, watchdog: p1Snap.watchdog,
+  });
+  const invalid = policy.previewDelegation({ prompt: 'x', role: 'reviewer' }, { ...p1Snap, effortPolicy: null, revision: nullRevision });
+  assertEqual([invalid.ok, invalid.error?.code, invalid.reasons], [false, 'protected', ['policy_invalid']]);
+  const invalidAllowed = policy.previewDelegation(
+    { prompt: 'x', role: 'reviewer', allow_protected: true },
+    { ...p1Snap, effortPolicy: null, revision: nullRevision },
+  );
+  assertEqual([invalidAllowed.ok, invalidAllowed.error?.code, invalidAllowed.reasons], [false, 'protected', ['policy_invalid']],
+    '非法策略不可被 allow_protected 放行');
+});
+
+await check('R3-P2-1: previewDelegation 忽略调用方注入的 computeRevision，伪造摘要被拒为 snapshot_invalid', () => {
+  let injectedCalls = 0;
+  const forged = policy.previewDelegation(
+    { prompt: 'x', role: 'reviewer' },
+    { ...p1Snap, revision: 'forged' },
+    { computeRevision: () => { injectedCalls += 1; return 'forged'; } },
+  );
+  assertEqual([forged.ok, forged.revision, forged.error?.code, forged.activationCount], [false, null, 'snapshot_invalid', 0]);
+  assertEqual(injectedCalls, 0, '注入的 computeRevision 不得被调用');
+  const genuine = policy.previewDelegation(
+    { prompt: 'x', role: 'reviewer' },
+    p1Snap,
+    { computeRevision: () => 'forged' },
+  );
+  assertEqual([genuine.ok, genuine.revision], [true, p1Snap.revision], '注入覆盖不得改变真实摘要校验结果');
+});
+
+await check('R3-P2-2: 抛错的 stale/refreshFailed getter 在 evaluateRouteAvailability 内 fail-open，不泄露异常', () => {
+  const rows = [
+    { provider: 'synthetic-provider', model: 'example-a' },
+    { provider: 'synthetic-provider', model: 'example-b' },
+  ];
+  const hints = [
+    {
+      get stale() { throw new Error('getter failed'); },
+      getAvailability: () => ({ status: 'unavailable', observedAt: 1000, validUntil: 5000 }),
+    },
+    {
+      get refreshFailed() { throw new Error('boom'); },
+      getAvailability: () => ({ status: 'unavailable', observedAt: 1000, validUntil: 5000 }),
+    },
+  ];
+  for (const hint of hints) {
+    const filtered = policy.filterCandidatesByAvailability(rows, hint, { nowMs: 2000 });
+    assertEqual(
+      [filtered.candidates, filtered.skipped, filtered.verified, filtered.allUnavailable, filtered.fallback],
+      [rows, [], [], false, rows],
+      '抛错 getter 必须 fail-open 为 none，保持配置顺序且不标记不可用',
+    );
+  }
+  const stalePreview = policy.previewDelegation({ prompt: 'x' }, p1Snap, { nowMs: 2000, availability: hints[0] });
+  assertEqual([stalePreview.ok, stalePreview.route, stalePreview.error], [true, 'synthetic-provider:example-exec', undefined]);
+  assert(!JSON.stringify(stalePreview).includes('getter failed'), '预览不得泄露 getter 异常消息');
+  const refreshPreview = policy.previewDelegation({ prompt: 'x' }, p1Snap, { nowMs: 2000, availability: hints[1] });
+  assertEqual([refreshPreview.ok, refreshPreview.route, refreshPreview.error], [true, 'synthetic-provider:example-exec', undefined]);
+  assert(!JSON.stringify(refreshPreview).includes('boom'), '预览不得泄露 refreshFailed getter 异常消息');
+});
+
+await check('R3-P2-3: 零/负有效窗口（validUntil <= observedAt）不得进入 verified 或 unavailable', () => {
+  const candidate = { provider: 'synthetic-provider', model: 'example-a' };
+  const filtered = policy.filterCandidatesByAvailability([candidate], {
+    getAvailability: () => ({ status: 'available', observedAt: 4000, validUntil: 3000, accountGeneration: 1 }),
+  }, { nowMs: 2000 });
+  assertEqual([filtered.verified, filtered.fallback, filtered.skipped, filtered.allUnavailable],
+    [[], [candidate], [], false], 'nowMs=2000/observedAt=4000/validUntil=3000 必须落回 fallback');
+  const zeroWindow = policy.filterCandidatesByAvailability([candidate], {
+    getAvailability: () => ({ status: 'available', observedAt: 2000, validUntil: 2000, accountGeneration: 1 }),
+  }, { nowMs: 2000 });
+  assertEqual([zeroWindow.verified, zeroWindow.fallback], [[], [candidate]], 'validUntil === observedAt 的零长度窗口不可采信');
+  const unavailableWindow = policy.filterCandidatesByAvailability([candidate], {
+    getAvailability: () => ({ status: 'unavailable', observedAt: 4000, validUntil: 3000 }),
+  }, { nowMs: 2000 });
+  assertEqual([unavailableWindow.skipped, unavailableWindow.candidates], [[], [candidate]], '零窗口不可驱动 unavailable 跳过');
+  const positive = policy.filterCandidatesByAvailability([candidate], {
+    getAvailability: () => ({ status: 'available', observedAt: 2000, validUntil: 3000, accountGeneration: 1 }),
+  }, { nowMs: 2000 });
+  assertEqual([positive.verified, positive.fallback], [[candidate], []], '正窗口正对照仍必须 verified');
+});
+
+await check('R3-P2-4: catalogSupportedEfforts 归一化字符串/{id} 对象，空顶层数组回退有效 reasoning.efforts', async () => {
+  const objectListFx = p2xDelegate({
+    catalog: { listModels: async () => [{ id: 'example-review', reasoningEfforts: [{ id: 'high' }, 'medium'] }] },
+  });
+  await objectListFx.tool.execute({ prompt: 'TASK', role: 'reviewer', reasoning_effort: 'high' }, p2xExec());
+  assertEqual(objectListFx.calls.length, 1, 'top-level reasoningEfforts 的 {id} 对象项必须归一化后放行支持档位');
+  const objectListRefused = p2xDelegate({
+    catalog: { listModels: async () => [{ id: 'example-review', reasoningEfforts: [{ id: 'high' }, 'medium'] }] },
+  });
+  let refused;
+  try {
+    await objectListRefused.tool.execute({ prompt: 'TASK', role: 'reviewer', reasoning_effort: 'xhigh' }, p2xExec());
+  } catch (error) {
+    refused = error;
+  }
+  assertEqual([refused?.code, objectListRefused.calls.length], ['effort_unsupported', 0]);
+
+  const nestedFx = p2xDelegate({
+    catalog: { listModels: async () => [{ id: 'example-review', reasoningEfforts: [], reasoning: { efforts: [{ id: 'high' }] } }] },
+  });
+  await nestedFx.tool.execute({ prompt: 'TASK', role: 'reviewer', reasoning_effort: 'high' }, p2xExec());
+  assertEqual(nestedFx.calls.length, 1, '显式空 reasoningEfforts 必须回退到有效的嵌套 reasoning.efforts');
+  const malformedFx = p2xDelegate({
+    catalog: { listModels: async () => [{ id: 'example-review', reasoningEfforts: [null, 123], reasoning: { efforts: ['high'] } }] },
+  });
+  await malformedFx.tool.execute({ prompt: 'TASK', role: 'reviewer', reasoning_effort: 'high' }, p2xExec());
+  assertEqual(malformedFx.calls.length, 1, '顶层数组仅含畸形项时归一化为空并回退嵌套有效列表');
+  const emptyFx = p2xDelegate({
+    catalog: { listModels: async () => [{ id: 'example-review', reasoningEfforts: [] }] },
+  });
+  let emptyRefused;
+  try {
+    await emptyFx.tool.execute({ prompt: 'TASK', role: 'reviewer', reasoning_effort: 'high' }, p2xExec());
+  } catch (error) {
+    emptyRefused = error;
+  }
+  assertEqual([emptyRefused?.code, emptyFx.calls.length], ['effort_unsupported', 0], '无有效嵌套列表时空数组仍拒绝');
+});
+
+await check('R3-P2-5: catalogKnown 仅在目录给出明确答案（严格布尔 has / 数组 supportedEfforts）时为真', () => {
+  const unknown = policy.previewDelegation({ prompt: 'x', role: 'reviewer' }, p1Snap, {
+    catalog: { has: () => undefined },
+  });
+  assertEqual([unknown.ok, unknown.catalogKnown], [true, false], 'has 返回 undefined 不得伪称已知');
+  const nonBoolean = policy.previewDelegation({ prompt: 'x', role: 'reviewer' }, p1Snap, {
+    catalog: { has: () => 'yes' },
+  });
+  assertEqual([nonBoolean.ok, nonBoolean.catalogKnown], [true, false], 'has 返回非布尔不得伪称已知');
+  const present = policy.previewDelegation({ prompt: 'x', role: 'reviewer' }, p1Snap, {
+    catalog: { has: () => true },
+  });
+  assertEqual([present.ok, present.catalogKnown], [true, true]);
+  const supportedList = policy.previewDelegation({ prompt: 'x', role: 'reviewer' }, p1Snap, {
+    catalog: { has: () => undefined, supportedEfforts: () => ['high'] },
+  });
+  assertEqual([supportedList.ok, supportedList.catalogKnown], [true, true], 'supportedEfforts 返回数组即为已知');
+  const nonArray = policy.previewDelegation({ prompt: 'x', role: 'reviewer' }, p1Snap, {
+    catalog: { has: () => undefined, supportedEfforts: () => 'high' },
+  });
+  assertEqual([nonArray.ok, nonArray.catalogKnown], [true, false]);
+  const absent = policy.previewDelegation({ prompt: 'x', role: 'reviewer' }, p1Snap, {
+    catalog: { has: () => false },
+  });
+  assertEqual([absent.ok, absent.error?.code], [false, 'model_unavailable']);
+});
+
 const failed = results.filter((r) => !r.ok);
 process.stdout.write(`${JSON.stringify({ total: results.length, failed: failed.length, results }, null, 2)}\n`);
 process.exit(failed.length === 0 ? 0 : 1);
