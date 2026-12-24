@@ -89,13 +89,22 @@ window.__ModuleLoader__.load({
         restoreDefaultRoles: 'Restore the 9 default roles',
         restoreRolesConfirm: 'Restore the 9 default roles? Your custom roles and edits will be replaced.',
         rolesEmpty: 'No expert roles. Add one or restore the defaults before naming a role.',
+        rolesCorrupt: 'The saved role list could not be read. Restore the nine default roles, or add a role to replace it.',
         roleIdInvalid: 'Use 1–32 lowercase letters, digits, `_` or `-`, starting with a letter.',
         roleIdReserved: 'This ID belongs to a built-in role. Restore defaults or choose another ID.',
         roleIdDuplicate: 'Role IDs must be unique.', roleNameRequired: 'Enter a role name.',
-        roleNameTooLong: 'Role name must be 40 characters or fewer.', roleDescriptionTooLong: 'Description must be 240 characters or fewer.',
+        roleNameTooLong: 'Role name must be 40 characters or fewer.',
+        roleNameControl: 'Role name must not contain control characters.',
+        roleDescriptionTooLong: 'Description must be 240 characters or fewer.',
+        roleDescriptionControl: 'Description must not contain control characters other than line breaks.',
         rolePromptTooLong: 'Extra role instructions must be 4000 characters or fewer.',
+        rolePromptControl: 'Extra role instructions must not contain control characters other than line breaks and tabs.',
+        roleShapeInvalid: 'This saved role is not a valid entry. Edit it to replace it, remove it, or restore the defaults.',
+        roleBuiltInInvalid: 'The built-in flag must be true or false. Restore the defaults or add the role again.',
         roleBindingPair: 'Choose both a provider and a model, or leave both empty.',
+        roleBindingInvalid: 'Provider and model must be identifiers without control characters or spaces.',
         roleBindingUnavailable: 'Choose a model that is in your configured delegation list.',
+        roleProtectedInvalid: 'The protected flag must be true or false.',
         roleBuiltInMismatch: 'Built-in flags must match built-in role IDs. Restore defaults or add the role again.',
         roleGroupInvalid: 'Choose a valid default group.', roleEffortInvalid: 'Choose a valid default effort.',
         protectedTag: 'Protected', effortUnsupported: 'Not supported', effortLow: 'Low', effortMedium: 'Medium',
@@ -181,10 +190,19 @@ window.__ModuleLoader__.load({
         roleIdInvalid: 'ID 须以字母开头，仅含小写字母、数字、`_` 或 `-`，长度 1–32。',
         roleIdReserved: '该 ID 属于内置角色；请恢复默认或换一个 ID。',
         roleIdDuplicate: '角色 ID 不能重复。', roleNameRequired: '请填写角色名称。',
-        roleNameTooLong: '角色名称不超过 40 个字符。', roleDescriptionTooLong: '角色说明不超过 240 个字符。',
+        roleNameTooLong: '角色名称不超过 40 个字符。',
+        roleNameControl: '角色名称不能包含控制字符。',
+        roleDescriptionTooLong: '角色说明不超过 240 个字符。',
+        roleDescriptionControl: '角色说明不能包含换行以外的控制字符。',
         rolePromptTooLong: '角色附加指令不超过 4000 个字符。',
+        rolePromptControl: '角色附加指令不能包含换行与制表符以外的控制字符。',
+        roleShapeInvalid: '这条已保存的角色不是合法条目；请编辑替换、移除，或恢复默认角色。',
+        roleBuiltInInvalid: '内置标记只能是 true 或 false；请恢复默认或重新新增该角色。',
         roleBindingPair: 'provider 与 model 必须同时选择或同时留空。',
+        roleBindingInvalid: 'provider 与 model 须为不含控制字符与空白的标识符。',
         roleBindingUnavailable: '请选择已配置派活列表中的模型。',
+        roleProtectedInvalid: '受保护标记只能是 true 或 false。',
+        rolesCorrupt: '已保存的角色列表无法读取。请恢复默认 9 个角色，或新增角色替换它。',
         roleBuiltInMismatch: '内置标记必须与内置角色 ID 对应；请恢复默认或重新新增该角色。',
         roleGroupInvalid: '请选择有效的默认分组。', roleEffortInvalid: '请选择有效的默认强度。',
         protectedTag: '受保护', effortUnsupported: '不支持', effortLow: '低', effortMedium: '中',
@@ -324,9 +342,13 @@ window.__ModuleLoader__.load({
       }
     `;
     const fields = ['modelGroups', 'expertRoles', 'effortPolicy', 'watchdog'];
+    // <submodel-logic>
+    // Pure helpers (no React or host state): tests evaluate this block on its own.
+    /** A route row only counts when both halves are non-empty strings. */
+    const hasPair = (route) => typeof route?.provider === 'string' && route.provider !== ''
+      && typeof route?.model === 'string' && route.model !== '';
     const pair = ({ provider, model }) => ({ provider, model });
     const keyOf = (route) => JSON.stringify([route?.provider, route?.model]);
-    const hasPair = (route) => Boolean(route?.provider && route?.model);
     const unique = (rows) => {
       const seen = new Set();
       return rows.filter(row => {
@@ -345,8 +367,11 @@ window.__ModuleLoader__.load({
       : value && typeof value === 'object'
         ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
     const equal = (left, right) => JSON.stringify(canonical(left)) === JSON.stringify(canonical(right));
+    /** Directory label when the model is known; otherwise the saved route itself, so the user can tell which one it was. */
+    const labelOf = (row, catalog) => catalog.get(keyOf(row))?.label ?? `${row.model} · ${row.provider}`;
+    const isReady = (snapshot) => snapshot?.status === 'ready' && Boolean(snapshot.value) && Number.isSafeInteger(snapshot.revision);
+    // </submodel-logic>
     const sourceOf = (store) => ({ listen: callback => store.subscribe(callback), read: () => store.getSnapshot() });
-    const isReady = (snapshot) => snapshot.status === 'ready' && snapshot.value && Number.isSafeInteger(snapshot.revision);
     function modelCatalogCall(bound) {
       const models = typeof bound?.get === 'function' ? bound.get('remote.models') : undefined;
       if (typeof models?.catalog === 'function') return models.catalog();
@@ -383,14 +408,15 @@ window.__ModuleLoader__.load({
       const number = field === 'graceMs' && typeof raw !== 'number' ? NaN : Number(raw);
       return raw === '' || !Number.isSafeInteger(number) || number < minimum || number > maximum;
     };
-    /** Directory label when the model is known; otherwise the saved route itself, so the user can tell which one it was. */
-    const labelOf = (row, catalog) => catalog.get(keyOf(row))?.label ?? `${row.model} · ${row.provider}`;
-
+    // <submodel-roles-logic>
+    // Roles, effort policy and authorization rules mirror lib/config.js and lib/policy.js.
+    // Kept free of React so tests can evaluate this block on its own.
     const tierKey = tier => `effort${tier.charAt(0).toUpperCase()}${tier.slice(1)}`;
     const clone = value => structuredClone(value);
-    /** Draft-facing policy shape; undefined when the saved value is unusable. Missing keys fall back to schema defaults. */
+    const defaultPolicy = () => clone({ ...UI_EFFORT_POLICY_DEFAULTS, protectedEfforts: [...UI_EFFORT_POLICY_DEFAULTS.protectedEfforts] });
+    /** Draft-facing policy shape; undefined when the saved value is unusable. Missing keys fall back to schema defaults; only undefined gets defaults. */
     function normalizePolicy(value) {
-      if (value === undefined) return clone({ ...UI_EFFORT_POLICY_DEFAULTS, protectedEfforts: [...UI_EFFORT_POLICY_DEFAULTS.protectedEfforts] });
+      if (value === undefined) return defaultPolicy();
       if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
       const protectedEfforts = value.protectedEfforts === undefined ? [...UI_EFFORT_POLICY_DEFAULTS.protectedEfforts] : value.protectedEfforts;
       const protectRescueRole = value.protectRescueRole === undefined ? true : value.protectRescueRole;
@@ -399,63 +425,134 @@ window.__ModuleLoader__.load({
       if (new Set(protectedEfforts).size !== protectedEfforts.length || !protectedEfforts.every(tier => UI_EFFORT_TIERS.includes(tier))) return undefined;
       return { protectedEfforts: UI_EFFORT_TIERS.filter(tier => protectedEfforts.includes(tier)), protectRescueRole, preferHeterogeneousReview };
     }
-    const readSavedEffortPolicy = value => normalizePolicy(value) ?? clone({ ...UI_EFFORT_POLICY_DEFAULTS, protectedEfforts: [...UI_EFFORT_POLICY_DEFAULTS.protectedEfforts] });
-    /** `'defaults'` stays a sentinel: it must never be equated with, or converted into, the nine built-in entries. */
-    const readSavedExpertRoles = value => value === undefined || value === null || value === 'defaults' ? 'defaults' : value;
-    const rolesOf = value => {
+    // Display fallback only: an invalid saved policy stays flagged by `policyInvalid` and blocks saving.
+    const readSavedEffortPolicy = value => normalizePolicy(value) ?? defaultPolicy();
+    /** Only undefined means "use defaults"; 'defaults' stays a sentinel. null and every other value are kept as-is so corruption is reported instead of hidden. */
+    const readSavedExpertRoles = value => value === undefined || value === 'defaults' ? 'defaults' : value;
+    const isRoleObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+    const textOf = value => typeof value === 'string' ? value : '';
+    /** 'defaults' expands the nine built-ins for display; a table keeps its entries; anything else is corrupt and yields no roles. */
+    const roleTable = (value) => {
       const saved = readSavedExpertRoles(value);
-      return Array.isArray(saved?.roles) ? saved.roles : UI_DEFAULT_EXPERT_ROLES.map(role => ({ ...role }));
+      if (saved === 'defaults') return { corrupt: false, roles: UI_DEFAULT_EXPERT_ROLES.map(role => ({ ...role })) };
+      if (isRoleObject(saved) && Array.isArray(saved.roles)) return { corrupt: false, roles: saved.roles };
+      return { corrupt: true, roles: [] };
     };
+    const rolesOf = value => roleTable(value).roles;
+    const rolesCorrupt = value => roleTable(value).corrupt;
     const normalizeField = (field, value) => field === 'effortPolicy' ? normalizePolicy(value) ?? value
       : field === 'expertRoles' ? readSavedExpertRoles(value) : value;
     const emptyRole = () => ({ id: '', name: '', description: '', defaultGroup: 'experts', provider: '', model: '', defaultEffort: '', promptTemplate: '', protected: false, builtIn: false });
     const builtinRoleIds = new Set(UI_DEFAULT_EXPERT_ROLES.map(role => role.id));
-    /** Same checks as the schema, keyed by the dictionary message name for each field. */
+    /** lib/config.js ROLE_IDENT: non-empty, no control characters, at least one non-space character. */
+    const roleIdent = /^[^\p{Cc}]*[^\p{Cc}\s][^\p{Cc}]*$/u;
+    const controlChar = /\p{Cc}/u;
+    const roleTextControl = (value, allowed) => controlChar.test(value.replace(allowed, ''));
+    /** Same checks as lib/config.js validateExpertRole/validateExpertRoles, keyed by the dictionary message name for each field. */
     function roleErrors(role, index, roles, configuredKeys) {
+      if (!isRoleObject(role)) return { id: 'roleShapeInvalid' };
       const errors = {};
-      const id = typeof role?.id === 'string' ? role.id : '';
-      if (!UI_ROLE_ID_PATTERN.test(id)) errors.id = 'roleIdInvalid';
-      else if (roles.some((other, position) => position !== index && other?.id === id)) errors.id = 'roleIdDuplicate';
+      const id = textOf(role.id);
+      if (typeof role.id !== 'string' || !UI_ROLE_ID_PATTERN.test(id)) errors.id = 'roleIdInvalid';
+      else if (roles.some((other, position) => position !== index && isRoleObject(other) && other.id === id)) errors.id = 'roleIdDuplicate';
+      else if (role.builtIn !== undefined && typeof role.builtIn !== 'boolean') errors.builtIn = 'roleBuiltInInvalid';
       else if (role.builtIn === true && !builtinRoleIds.has(id)) errors.id = 'roleBuiltInMismatch';
       else if (role.builtIn !== true && builtinRoleIds.has(id)) errors.id = 'roleIdReserved';
-      const name = typeof role?.name === 'string' ? role.name : '';
-      if (name.trim() === '') errors.name = 'roleNameRequired';
+      const name = role.name === undefined ? '' : role.name;
+      if (typeof name !== 'string' || name.trim() === '') errors.name = 'roleNameRequired';
       else if (name.length > 40) errors.name = 'roleNameTooLong';
-      if (typeof role?.description === 'string' && role.description.length > 240) errors.description = 'roleDescriptionTooLong';
-      if (typeof role?.promptTemplate === 'string' && role.promptTemplate.length > 4000) errors.prompt = 'rolePromptTooLong';
-      const provider = role?.provider ?? '';
-      const model = role?.model ?? '';
-      if ((provider === '') !== (model === '')) errors.binding = 'roleBindingPair';
+      else if (controlChar.test(name)) errors.name = 'roleNameControl';
+      const description = role.description === undefined ? '' : role.description;
+      if (typeof description !== 'string' || description.length > 240) errors.description = 'roleDescriptionTooLong';
+      else if (roleTextControl(description, /[\r\n]/gu)) errors.description = 'roleDescriptionControl';
+      const promptTemplate = role.promptTemplate === undefined ? '' : role.promptTemplate;
+      if (typeof promptTemplate !== 'string' || promptTemplate.length > 4000) errors.prompt = 'rolePromptTooLong';
+      else if (roleTextControl(promptTemplate, /[\r\n\t]/gu)) errors.prompt = 'rolePromptControl';
+      const provider = role.provider === undefined ? '' : role.provider;
+      const model = role.model === undefined ? '' : role.model;
+      if (typeof provider !== 'string' || typeof model !== 'string') errors.binding = 'roleBindingPair';
+      else if ((provider === '') !== (model === '')) errors.binding = 'roleBindingPair';
+      else if (provider !== '' && (!roleIdent.test(provider) || !roleIdent.test(model))) errors.binding = 'roleBindingInvalid';
       else if (provider !== '' && !configuredKeys.has(keyOf({ provider, model }))) errors.binding = 'roleBindingUnavailable';
-      if (!['executors', 'experts'].includes(role?.defaultGroup ?? 'experts')) errors.group = 'roleGroupInvalid';
-      if ((role?.defaultEffort ?? '') !== '' && !UI_EFFORT_TIERS.includes(role.defaultEffort)) errors.effort = 'roleEffortInvalid';
+      const defaultGroup = role.defaultGroup === undefined ? 'experts' : role.defaultGroup;
+      if (!['executors', 'experts'].includes(defaultGroup)) errors.group = 'roleGroupInvalid';
+      const defaultEffort = role.defaultEffort === undefined ? '' : role.defaultEffort;
+      if (defaultEffort !== '' && !UI_EFFORT_TIERS.includes(defaultEffort)) errors.effort = 'roleEffortInvalid';
+      if (role.protected !== undefined && typeof role.protected !== 'boolean') errors.protected = 'roleProtectedInvalid';
       return errors;
     }
-    /** D-02=A: role bindings are chosen only from configured models, so the group rows are the complete single-source grant set. */
-    const authorizationRows = settings => {
-      const groups = importedGroups(settings);
-      return unique([...groups.executors, ...groups.experts].filter(hasPair).map(pair));
-    };
+    /** A model directory entry may list more effort ids than the five policy tiers; never call a listed one unavailable. */
+    const effortEntry = (efforts, tier) => Array.isArray(efforts)
+      ? efforts.find(item => isRoleObject(item) && item.id === tier) : undefined;
     function tierOptions(policy, known, efforts, value, translate) {
-      const protectedEfforts = policy?.protectedEfforts ?? [];
+      const protectedEfforts = Array.isArray(policy?.protectedEfforts) ? policy.protectedEfforts : [];
       return UI_EFFORT_TIERS.map(tier => {
-        const option = known ? efforts.find(item => item.id === tier) : undefined;
+        const option = known ? effortEntry(efforts, tier) : undefined;
         const supported = !known || Boolean(option);
         const saved = value === tier;
-        let label = option?.name ?? translate(tierKey(tier));
+        let label = (typeof option?.name === 'string' && option.name !== '' ? option.name : translate(tierKey(tier)));
         if (protectedEfforts.includes(tier)) label += ` · ${translate('protectedTag')}`;
         if (!supported) label += saved ? ` · ${translate('previousEffort')}` : ` (${translate('effortUnsupported')})`;
         return element('option', { key: tier, value: tier, disabled: !supported && !saved }, label);
       });
     }
-    /** All five tiers are always offered; support is only marked when the model directory actually knows the model. */
+    /** Saved value outside the five policy tiers: keep it when the directory lists it (or the model is unknown); flag it only when a known model proves it is gone. */
+    function extraEffortOption(value, known, efforts, translate) {
+      if (typeof value !== 'string' || value === '' || UI_EFFORT_TIERS.includes(value)) return null;
+      if (!known) return element('option', { value, disabled: false }, value);
+      const entry = effortEntry(efforts, value);
+      if (entry) return element('option', { value, disabled: false }, typeof entry.name === 'string' && entry.name !== '' ? entry.name : value);
+      return element('option', { value, disabled: true }, translate('previousEffort'));
+    }
+    /**
+     * Grants the wanted models to the host's subagent allowlist (D-02=A: only models configured for delegation are passed in).
+     * An empty set needs no write and is not a failure. Returns false only when a required write was refused.
+     */
+    async function grantModels(rows, { readAuthorization, mutate }) {
+      const wanted = unique((Array.isArray(rows) ? rows : []).filter(hasPair).map(pair));
+      if (wanted.length === 0) return true;
+      if (typeof mutate !== 'function') return false;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const current = readAuthorization();
+        if (!isReady(current) || !current.writable) return false;
+        const value = current.value ?? {};
+        const existing = Array.isArray(value.allowedModels) ? value.allowedModels.filter(hasPair).map(pair) : [];
+        const missing = wanted.filter(row => !existing.some(item => keyOf(item) === keyOf(row)));
+        if (missing.length === 0 && value.enabled === true) return true;
+        const operations = [{ op: 'set', path: ['allowedModels'], value: [...existing, ...missing] }];
+        // An allowlist is inert while model selection is off, so enable it in the same write;
+        // otherwise the authorization would look done and still be ignored.
+        if (value.enabled !== true) operations.push({ op: 'set', path: ['enabled'], value: true });
+        try {
+          if (await mutate(operations, current.revision)) return true;
+        } catch { /* Retry once with a freshly read revision, then let the caller report it. */ }
+      }
+      return false;
+    }
+    /** Guards asynchronous authorization feedback so only the newest request may replace the current message. */
+    function makeGrantGuard() {
+      let sequence = 0;
+      return {
+        next: () => { sequence += 1; return sequence; },
+        invalidate: () => { sequence += 1; return sequence; },
+        isCurrent: ticket => ticket === sequence,
+      };
+    }
+    // </submodel-roles-logic>
+    /** D-02=A: role bindings are chosen only from configured models, so the group rows are the complete single-source grant set. */
+    const authorizationRows = settings => {
+      const groups = importedGroups(settings);
+      return unique([...groups.executors, ...groups.experts].filter(hasPair).map(pair));
+    };
+    /** All five tiers are always offered; support is marked only when the directory knows the model the role is bound to. */
     function EffortTier(props) {
-      const { id, label, value, policy, onChange, translate, ...rest } = props;
-      const current = value ?? '';
+      const { id, label, value, policy, onChange, translate, known = false, efforts = [], ...rest } = props;
+      const current = typeof value === 'string' ? value : '';
       return element('select', { id, value: current, 'aria-label': label, ...rest,
         onChange: event => { if (event.target.value !== current) onChange(event.target.value); } },
         element('option', { value: '' }, translate('defaultEffort')),
-        ...tierOptions(policy, false, [], current, translate));
+        ...tierOptions(policy, known, efforts, current, translate),
+        extraEffortOption(current, known, efforts, translate));
     }
 
     /** Number fields that matter for the chosen mode, plus any invalid value that would otherwise block saving unseen. */
@@ -484,7 +581,10 @@ window.__ModuleLoader__.load({
         .map(model => ({ provider: group.id, model: model.id, name: model.name,
           // The catalog group carries the provider's display name; fall back to its id.
           channel: typeof group.name === 'string' && group.name.trim() ? group.name.trim() : group.id,
-          efforts: model.reasoning?.efforts ?? [] })));
+          // The directory may list more effort ids than the five policy tiers; keep every listed id usable.
+          efforts: (Array.isArray(model.reasoning?.efforts) ? model.reasoning.efforts : [])
+            .filter(effort => isRoleObject(effort) && typeof effort.id === 'string' && effort.id.trim() !== '')
+            .map(effort => ({ id: effort.id, name: typeof effort.name === 'string' ? effort.name : effort.id })) })));
       // Always name the owning channel: one model can be served by several routes,
       // and the host's own model lists print the provider beside every model.
       return unique(models).map(model => ({ ...model,
@@ -525,8 +625,7 @@ window.__ModuleLoader__.load({
           element('option', { value: '' }, translate('defaultEffort')),
           ...tierOptions(policy, known, efforts, value, translate),
           // A saved value outside the five tiers is kept visible; only a known model can prove it is gone.
-          value && !UI_EFFORT_TIERS.includes(value)
-            ? element('option', { value, disabled: Boolean(entry) }, entry ? translate('previousEffort') : value) : null));
+          extraEffortOption(value, known, efforts, translate)));
     }
 
     function OrderedModels({ group, rows, update, models, catalog, catalogStatus, allowed, grant, policy, translate }) {
@@ -620,7 +719,7 @@ window.__ModuleLoader__.load({
       if (!accessKnown && groups.executors.length + groups.experts.length > 0) notes.push({ key: 'authorization', tone: 'info' });
       // Claim readiness only after the model directory and the authorization have actually been checked.
       if (notes.length === 0 && accessKnown && catalogStatus === 'ready') notes.push({ key: changed ? 'readyDraft' : 'readySaved', tone: 'success' });
-      const protectedRoles = roles.filter(role => role.protected === true || (role.id === 'rescue' && policy.protectRescueRole)).length;
+      const protectedRoles = roles.filter(role => role?.protected === true || (role?.id === 'rescue' && policy.protectRescueRole === true)).length;
       const levels = policy.protectedEfforts.length ? policy.protectedEfforts.map(tier => translate(tierKey(tier))).join(' / ') : translate('protectionNone');
       return element('section', { className: 'submodel-overview', 'aria-label': translate('overview') },
         element('h4', null, translate('overview')),
@@ -685,7 +784,7 @@ window.__ModuleLoader__.load({
         element('p', { className: 'submodel-muted', role: 'status' }, summary));
     }
 
-    function ExpertRolesFields({ value, configuredModels, configuredKeys, catalog, policy, change, savedRevision, translate }) {
+    function ExpertRolesFields({ value, corrupt = false, configuredModels, configuredKeys, catalog, policy, change, savedRevision, translate }) {
       const scopeRef = useRef(null);
       const formId = useId();
       const roles = Array.isArray(value) ? value : rolesOf(value);
@@ -708,7 +807,10 @@ window.__ModuleLoader__.load({
         const removes = scope?.querySelectorAll('[data-submodel-role-remove]') ?? [];
         (removes[Math.min(index, removes.length - 1)] ?? scope?.querySelector('[data-submodel-role-add]'))?.focus();
       });
-      const startEdit = (index) => { setConfirmRestore(false); setEditing(index); setForm({ ...roles[index] }); };
+      const startEdit = (index) => {
+        const role = roles[index];
+        setConfirmRestore(false); setEditing(index); setForm(isRoleObject(role) ? { ...role } : emptyRole());
+      };
       const startAdd = () => { setConfirmRestore(false); setEditing('new'); setForm(emptyRole()); };
       const cancelEdit = () => {
         const index = editing;
@@ -760,28 +862,34 @@ window.__ModuleLoader__.load({
       const bindingRows = (role) => {
         const rows = configuredModels.map(model => ({ ...pair(model), label: labelOf(model, catalog) }));
         // An already saved binding outside the configured list stays visible as a disabled error item.
-        if (hasPair(role) && !configuredKeys.has(keyOf(role))) rows.push({ provider: role.provider, model: role.model, label: `${role.provider}/${role.model}`, stale: true });
+        if (hasPair(role) && !configuredKeys.has(keyOf(role))) rows.push({ provider: role.provider, model: role.model, label: `${textOf(role.provider)}/${textOf(role.model)}`, stale: true });
         return rows;
       };
       const errorLine = (key, message) => message ? element('p', { className: 'submodel-field-error', id: `${formId}-${key}-error` }, translate(message)) : null;
       const invalidProps = key => draftErrors[key] ? { 'aria-invalid': 'true', 'aria-describedby': `${formId}-${key}-error` } : {};
       const groupLabel = group => translate(group === 'executors' ? 'roleGroupExecutors' : 'roleGroupExperts');
-      const bindingLabel = role => hasPair(role) ? (configuredKeys.has(keyOf(role)) ? labelOf(role, catalog) : `${role.provider}/${role.model}`) : translate('roleNoBinding');
-      const effortSummary = role => role.defaultEffort ? translate(tierKey(role.defaultEffort)) : translate('defaultEffort');
+      const bindingLabel = role => hasPair(role) ? (configuredKeys.has(keyOf(role)) ? labelOf(role, catalog) : `${textOf(role.provider)}/${textOf(role.model)}`) : translate('roleNoBinding');
+      const effortSummary = role => {
+        const effort = textOf(role?.defaultEffort);
+        if (effort === '') return translate('defaultEffort');
+        return UI_EFFORT_TIERS.includes(effort) ? translate(tierKey(effort)) : effort;
+      };
       const roleForm = (isNew) => {
         const options = bindingRows(form);
         const bindingId = `${formId}-binding`;
+        const bound = hasPair(form) ? catalog.get(keyOf(form)) : undefined;
         return element('div', { className: 'submodel-role-form' },
           element('label', { className: 'submodel-field' }, element('span', null, translate('roleId')),
-            element('input', { id: `${formId}-id`, type: 'text', value: form.id ?? '', readOnly: !isNew, maxLength: 32, ...invalidProps('id'),
+            element('input', { id: `${formId}-id`, type: 'text', value: textOf(form.id), readOnly: !isNew, maxLength: 32, ...invalidProps('id'),
               onChange: event => patchForm({ id: event.target.value }) }),
-            errorLine('id', draftErrors.id)),
+            errorLine('id', draftErrors.id),
+            errorLine('builtIn', draftErrors.builtIn)),
           element('label', { className: 'submodel-field' }, element('span', null, translate('roleName')),
-            element('input', { id: `${formId}-name`, type: 'text', value: form.name ?? '', maxLength: 40, ...invalidProps('name'),
+            element('input', { id: `${formId}-name`, type: 'text', value: textOf(form.name), maxLength: 40, ...invalidProps('name'),
               onChange: event => patchForm({ name: event.target.value }) }),
             errorLine('name', draftErrors.name)),
           element('label', { className: 'submodel-field' }, element('span', null, translate('roleGroup')),
-            element('select', { id: `${formId}-group`, value: form.defaultGroup ?? 'experts', ...invalidProps('group'),
+            element('select', { id: `${formId}-group`, value: textOf(form.defaultGroup) || 'experts', ...invalidProps('group'),
               onChange: event => patchForm({ defaultGroup: event.target.value }) },
               element('option', { value: 'executors' }, groupLabel('executors')),
               element('option', { value: 'experts' }, groupLabel('experts'))),
@@ -800,35 +908,39 @@ window.__ModuleLoader__.load({
             errorLine('binding', draftErrors.binding),
             element('p', { className: 'submodel-muted', id: `${bindingId}-help` }, translate('roleBindingHelp'))),
           element('label', { className: 'submodel-field' }, element('span', null, translate('roleDefaultEffort')),
-            element(EffortTier, { id: `${formId}-effort`, label: `${translate('roleDefaultEffort')}: ${form.name || form.id}`,
-              value: form.defaultEffort ?? '', policy, ...invalidProps('effort'), translate, onChange: next => patchForm({ defaultEffort: next }) }),
+            element(EffortTier, { id: `${formId}-effort`, label: `${translate('roleDefaultEffort')}: ${textOf(form.name) || textOf(form.id)}`,
+              value: textOf(form.defaultEffort), policy, known: Boolean(bound), efforts: bound?.efforts ?? [],
+              ...invalidProps('effort'), translate, onChange: next => patchForm({ defaultEffort: next }) }),
             errorLine('effort', draftErrors.effort)),
           element('label', { className: 'submodel-field submodel-role-full' }, element('span', null, translate('roleDescription')),
-            element('textarea', { id: `${formId}-description`, rows: 2, value: form.description ?? '', ...invalidProps('description'),
+            element('textarea', { id: `${formId}-description`, rows: 2, value: textOf(form.description), ...invalidProps('description'),
               onChange: event => patchForm({ description: event.target.value }) }),
             errorLine('description', draftErrors.description)),
           element('label', { className: 'submodel-field submodel-role-full' }, element('span', null, translate('rolePrompt')),
-            element('textarea', { id: `${formId}-prompt`, rows: 3, value: form.promptTemplate ?? '', ...invalidProps('prompt'),
+            element('textarea', { id: `${formId}-prompt`, rows: 3, value: textOf(form.promptTemplate), ...invalidProps('prompt'),
               onChange: event => patchForm({ promptTemplate: event.target.value }) }),
             errorLine('prompt', draftErrors.prompt)),
           element('div', { className: 'submodel-choices submodel-role-full' },
             element('label', null,
-              element('input', { type: 'checkbox', checked: form.protected === true, onChange: event => patchForm({ protected: event.target.checked }) }),
-              translate('roleProtected'))),
+              element('input', { type: 'checkbox', checked: form.protected === true, ...invalidProps('protected'),
+                onChange: event => patchForm({ protected: event.target.checked }) }),
+              translate('roleProtected')),
+            errorLine('protected', draftErrors.protected)),
           element('div', { className: 'submodel-role-actions submodel-role-full' },
             button(translate('saveRole'), commitEdit, false),
             button(translate('cancel'), cancelEdit, false)));
       };
-      const roleRow = (role, index) => {
+      const roleRow = (rawRole, index) => {
+        const role = isRoleObject(rawRole) ? rawRole : {};
         const rowError = Object.values(errors[index])[0];
-        const name = role.name || role.id || '';
+        const name = textOf(role.name) || textOf(role.id);
         const open = editing === index;
-        return element('li', { key: `${role.id || 'role'}-${index}`, className: 'submodel-choice', 'data-submodel-role': role.id || '' },
+        return element('li', { key: `${textOf(role.id) || 'role'}-${index}`, className: 'submodel-choice', 'data-submodel-role': textOf(role.id) },
           element('div', { className: 'submodel-choice-head' },
             element('span', { className: 'submodel-rank', 'aria-hidden': 'true' }, String(index + 1)),
             element('div', { className: 'submodel-choice-title' },
               element('span', { className: 'submodel-model-name' }, name),
-              element('span', { className: 'submodel-muted' }, role.id),
+              element('span', { className: 'submodel-muted' }, textOf(role.id)),
               element('span', { className: 'submodel-chip' }, translate(role.builtIn === true ? 'roleBuiltIn' : 'roleCustom')),
               role.protected === true ? element('span', { className: 'submodel-chip', 'data-tone': 'warning' }, translate('protectedTag')) : null),
             element('div', { className: 'submodel-row-actions' },
@@ -843,7 +955,7 @@ window.__ModuleLoader__.load({
               button(translate('remove'), () => removeRole(index), undefined, `${translate('remove')}: ${name}`,
                 { className: 'submodel-quiet-button', 'data-submodel-role-remove': String(index) }))),
           element('p', { className: 'submodel-muted' },
-            `${translate('roleGroup')}: ${groupLabel(role.defaultGroup ?? 'experts')} · ${translate('roleDefaultEffort')}: ${effortSummary(role)} · ${translate('roleBinding')}: ${bindingLabel(role)}`),
+            `${translate('roleGroup')}: ${groupLabel(textOf(role.defaultGroup) || 'experts')} · ${translate('roleDefaultEffort')}: ${effortSummary(role)} · ${translate('roleBinding')}: ${bindingLabel(role)}`),
           rowError && !open ? element('p', { className: 'submodel-field-error', 'data-submodel-invalid': '' }, translate(rowError)) : null,
           open ? roleForm(false) : null);
       };
@@ -858,7 +970,8 @@ window.__ModuleLoader__.load({
                 element('div', { className: 'submodel-choice-title' },
                   element('span', { className: 'submodel-model-name' }, translate('roleCustom')))),
               roleForm(true)) : null)
-          : element('p', { className: 'submodel-empty', 'data-tone': 'warning' }, translate('rolesEmpty')),
+          : element('p', { className: 'submodel-empty', 'data-tone': corrupt ? 'danger' : 'warning',
+            'data-submodel-invalid': corrupt ? '' : undefined, tabIndex: corrupt ? -1 : undefined }, translate(corrupt ? 'rolesCorrupt' : 'rolesEmpty')),
         element('div', { className: 'submodel-role-actions' },
           button(translate('addRole'), startAdd, false, undefined, { 'data-submodel-role-add': '' }),
           confirmRestore
@@ -869,10 +982,10 @@ window.__ModuleLoader__.load({
             : button(translate('restoreDefaultRoles'), () => setConfirmRestore(true), false, undefined, { 'data-submodel-role-restore': '' })));
     }
 
-    function RoleAndEffortFields({ effortPolicy, policyInvalid, roles, rolesInvalid, configuredModels, configuredKeys, catalog, change, savedRevision, translate }) {
+    function RoleAndEffortFields({ effortPolicy, policyInvalid, roles, rolesInvalid, rolesCorrupt, configuredModels, configuredKeys, catalog, change, savedRevision, translate }) {
       return element('section', { className: 'submodel-section', 'aria-label': `${translate('effortPolicy')} · ${translate('expertRoles')}` },
         element(EffortPolicyFields, { policy: effortPolicy, invalid: policyInvalid, change, translate }),
-        element(ExpertRolesFields, { value: roles, configuredModels, configuredKeys, catalog, policy: effortPolicy, change, savedRevision, translate }));
+        element(ExpertRolesFields, { value: roles, corrupt: rolesCorrupt, configuredModels, configuredKeys, catalog, policy: effortPolicy, change, savedRevision, translate }));
     }
 
     function NumberField({ title, field, value, minimum, maximum, step = 1, help, error, onChange }) {
@@ -1004,25 +1117,13 @@ window.__ModuleLoader__.load({
         // page opens for routes chosen before automatic authorization existed. A refused write
         // keeps the warning chip visible instead of pretending the model can be delegated to.
         const grantedSignature = useRef('');
+        const grantGuard = useRef(null);
+        if (grantGuard.current === null) grantGuard.current = makeGrantGuard();
         async function grant(rows) {
-          const wanted = unique(rows.filter(hasPair).map(pair));
-          if (wanted.length === 0 || typeof authForm?.mutate !== 'function') return false;
-          for (let attempt = 0; attempt < 2; attempt += 1) {
-            const current = authSource.read();
-            if (!isReady(current) || !current.writable) return false;
-            const value = current.value ?? {};
-            const existing = Array.isArray(value.allowedModels) ? value.allowedModels.filter(hasPair).map(pair) : [];
-            const missing = wanted.filter(row => !existing.some(item => keyOf(item) === keyOf(row)));
-            if (missing.length === 0 && value.enabled === true) return true;
-            const operations = [{ op: 'set', path: ['allowedModels'], value: [...existing, ...missing] }];
-            // An allowlist is inert while model selection is off, so enable it in the same write;
-            // otherwise the authorization would look done and still be ignored.
-            if (value.enabled !== true) operations.push({ op: 'set', path: ['enabled'], value: true });
-            try {
-              if (await authForm.mutate(operations, current.revision)) return true;
-            } catch { /* Retry once with a freshly read revision, then let the chip report it. */ }
-          }
-          return false;
+          return grantModels(rows, {
+            readAuthorization: () => authSource.read(),
+            mutate: typeof authForm?.mutate === 'function' ? authForm.mutate.bind(authForm) : undefined,
+          });
         }
         // Repair routes chosen before this existed: opening the page once is enough, and the same
         // pair of revisions is never attempted again.
@@ -1031,8 +1132,11 @@ window.__ModuleLoader__.load({
           const signature = `${saved.revision}:${authorization.revision}`;
           if (grantedSignature.current === signature) return;
           grantedSignature.current = signature;
+          const guard = grantGuard.current;
+          const ticket = guard.next();
           void grant(authorizationRows(saved.value)).then(granted => {
-            if (granted === false && active.current) setFeedback('grantFailed');
+            if (!active.current || !guard.isCurrent(ticket)) return;
+            if (granted === false) setFeedback('grantFailed');
           });
         }, [saved, authorization]);
         const reload = () => globalThis.location.reload();
@@ -1041,6 +1145,7 @@ window.__ModuleLoader__.load({
 
         function edit(field, value) {
           if (!canEdit || busy.current) return;
+          grantGuard.current?.invalidate();
           if (feedback !== 'conflict') setFeedback('');
           setDraft(old => {
             const base = old ?? { revision: saved.revision, epoch, source: saved.value, changes: {} };
@@ -1054,6 +1159,7 @@ window.__ModuleLoader__.load({
         function review() {
           const current = snapshotSource.read();
           if (draft === null || !isReady(current) || !current.writable) return;
+          grantGuard.current?.invalidate();
           const changes = { ...draft.changes };
           let overlap = false;
           if (changes.modelGroups) {
@@ -1102,7 +1208,8 @@ window.__ModuleLoader__.load({
             }
           }
           const policyBad = normalizePolicy(settings.effortPolicy) === undefined;
-          const rolesBad = roles.some((role, index) => Object.keys(roleErrors(role, index, roles, configuredKeys)).length > 0);
+          const rolesBad = rolesCorrupt(settings.expertRoles)
+            || roles.some((role, index) => Object.keys(roleErrors(role, index, roles, configuredKeys)).length > 0);
           if (policyBad || rolesBad) {
             setFeedback(policyBad && rolesBad ? 'invalid' : policyBad ? 'invalidPolicy' : 'invalidRoles');
             event.currentTarget.querySelector('[aria-invalid="true"], [data-submodel-invalid]')?.focus();
@@ -1112,6 +1219,7 @@ window.__ModuleLoader__.load({
           const operations = fields.filter(field => Object.hasOwn(patch, field))
             .map(field => ({ op: 'set', path: [field], value: patch[field] }));
           const currentConnection = () => active.current;
+          grantGuard.current?.invalidate();
           busy.current = true;
           setSaving(true);
           setFeedback('');
@@ -1124,8 +1232,11 @@ window.__ModuleLoader__.load({
               setFeedback('saved');
               // The saved set is what the next delegation actually uses, so allow all of it too;
               // this also repairs a save made before automatic authorization existed.
+              const guard = grantGuard.current;
+              const ticket = guard.next();
               void grant(authorizationRows(after.value)).then(granted => {
-                if (granted === false && active.current) setFeedback('grantFailed');
+                if (!active.current || !guard.isCurrent(ticket)) return;
+                if (granted === false) setFeedback('grantFailed');
               });
             } else if (after.revision !== draft.revision) setFeedback('conflict');
             else setFeedback(mirrorSource.read().error ? 'transport' : 'saveFailed');
@@ -1149,9 +1260,10 @@ window.__ModuleLoader__.load({
         const effortPolicy = readSavedEffortPolicy(settings.effortPolicy);
         const policyInvalid = normalizePolicy(settings.effortPolicy) === undefined;
         const roles = rolesOf(settings.expertRoles);
+        const rolesCorruptNow = rolesCorrupt(settings.expertRoles);
         const configuredModels = unique([...groups.executors, ...groups.experts].filter(hasPair).map(pair));
         const configuredKeys = new Set(configuredModels.map(keyOf));
-        const rolesInvalid = roles.some((role, index) => Object.keys(roleErrors(role, index, roles, configuredKeys)).length > 0);
+        const rolesInvalid = rolesCorruptNow || roles.some((role, index) => Object.keys(roleErrors(role, index, roles, configuredKeys)).length > 0);
         const numbersInvalid = Boolean(settings.watchdog)
           && Object.keys(watchdogLimits).some(field => invalidNumber(field, settings.watchdog[field]));
         const feedbackLine = element('p', { className: 'submodel-feedback', role: banner ? undefined : 'status',
@@ -1179,7 +1291,7 @@ window.__ModuleLoader__.load({
                 (saved.value.fallbacks?.length > 0 || saved.value.watchdog?.mode === 'retry'),
                 change: edit, models: availableModels, catalog, catalogStatus: catalogState.status, reloadCatalog, allowed, grant,
                 policy: effortPolicy, translate }),
-              element(RoleAndEffortFields, { effortPolicy, policyInvalid, roles, rolesInvalid, configuredModels, configuredKeys, catalog,
+              element(RoleAndEffortFields, { effortPolicy, policyInvalid, roles, rolesInvalid, rolesCorrupt: rolesCorruptNow, configuredModels, configuredKeys, catalog,
                 change: edit, savedRevision: saved.revision, translate }),
               element(MonitoringFields, { value: settings.watchdog, grouped: Boolean(settings.modelGroups?.executors), change: edit, translate })),
             element('div', { className: 'submodel-savebar',
@@ -1188,7 +1300,7 @@ window.__ModuleLoader__.load({
               element('div', { className: 'submodel-savebar-actions' },
                 recovery,
                 staleAction,
-                changed ? button(translate('discard'), () => { setDraft(null); setFeedback(''); }, saving) : null,
+                changed ? button(translate('discard'), () => { grantGuard.current?.invalidate(); setDraft(null); setFeedback(''); }, saving) : null,
                 element('button', { type: 'submit', className: 'submodel-save', disabled: !canEdit || !changed || isStale || saving },
                   translate('save')))))
             : element('div', { className: 'submodel-state' }, feedbackLine, recovery));

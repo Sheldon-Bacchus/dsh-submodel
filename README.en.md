@@ -240,14 +240,14 @@ Two typical calls:
 | `protectRescueRole` | `true` | Always protect the `rescue` role: even if the role itself is not marked protected, a first dispatch needs an explicit release and it is never retried automatically |
 | `preferHeterogeneousReview` | `true` | When a review role is routed automatically, prefer a candidate with a different `provider:model` from the execution side (needs at least two eligible non-protected candidates) |
 
-Protection takes the strictest of three axes — model (the route's configured tier is protected), role (`protected: true`, or a protected `rescue`), and requested tier (the requested effort is in `protectedEfforts`). A first dispatch to a protected target is refused by default; `watchdog` automatic re-dispatch never releases a protected target and never retries `rescue`.
+Protection takes the strictest of three axes — model (the route's configured tier is protected), role (`protected: true`, or a protected `rescue`), and requested tier (the requested effort is in `protectedEfforts`). A first dispatch to a protected target is refused by default; `watchdog` automatic re-dispatch never releases a protected target and never retries `rescue`. With both `role.protected` and `protectRescueRole` off, `rescue` loses only the role-axis protection (the model or requested tier can still protect it), while the watchdog still never retries `rescue` automatically. Delegation logs keep the requested route `requestedModel` separate from the host receipt's `observedModel` / `modelApplied` (`unknown` when it cannot be extracted), never presenting the requested route as the applied model.
 
 **New `delegate_task` parameters**:
 
-- `role` (optional): delegate as a configured role. An unknown, ambiguous or malformed role id returns a structured `CLARIFICATION_REQUIRED` (with `choices`, zero activation) and never silently falls back to a plain delegation.
+- `role` (optional): delegate as a configured role. An unknown role id returns a structured `CLARIFICATION_REQUIRED`; a malformed or format-invalid role id returns `role_invalid`; a corrupted role table returns `roles_invalid` (all with `choices` and zero activation). It never silently falls back to a plain delegation.
 - `allow_protected` (optional boolean): only an explicit `true` on the first dispatch releases a protected target; naming a protected tier is not authorization by itself. `role` and `allow_protected` are stripped before forwarding to the native `subagent`.
 
-**Read-only preview and snapshot drift**: `previewDelegation` shares the same role resolution, routing, configuration checks and protection decision as dispatch, and returns the result read-only with zero activation. Delegation reads the load-time `routingSnapshot` and recomputes `revision` before dispatch; if configuration changes cause drift, it stops with `snapshot_drifted` and zero activation. When the host provides the optional read-only `routeAvailability` service, first dispatch and re-dispatch prefer confirmed-available candidates and skip only explicitly unavailable ones; a missing, failing, stale or unknown service fails open to the original order without adding candidates or bypassing authorization.
+**Read-only preview and snapshot drift**: `previewDelegation` shares the same role resolution, routing, configuration checks and protection decision as dispatch, and returns the result read-only with zero activation; it does not trust caller-supplied digests and recomputes `revision` from the snapshot fields every time, rejecting a mismatch with `snapshot_invalid`. Delegation reads the load-time `routingSnapshot` and recomputes the current `revision` before dispatch starts and before every host call; if configuration changes cause drift, it stops with `snapshot_drifted` and zero activation (without calling the host). When the host provides the optional read-only `routeAvailability` service, first dispatch (including boss-mode dispatch without a role, which picks the first available row in the `executors` group) and watchdog re-dispatch use layered avoidance: confirmed-available (`verified`) candidates come before unconfirmed/unknown (`fallback`) ones, and only when both layers are empty is the configured order kept; a missing, failing, stale or unknown service fails open to the original order without adding candidates or bypassing authorization.
 
 ## Team formation self-check (0.3.0+, on by default)
 
@@ -363,9 +363,9 @@ Current verification counts (CI runs the same commands on every push / PR, see `
 
 | Check | Result |
 |---|---|
-| fixture | **217** assertions, `failed: 0` |
+| fixture | **228** assertions, `failed: 0` |
 | Python driver | **7** test cases, `OK` |
-| Public-profile smoke | **15** assertions, `failed: 0` |
+| Public-profile smoke | **21** assertions, `failed: 0` |
 
 Isolated Web automated checks for the settings page and UI used local synthetic models. They covered save and reopen, conflicting drafts, model-list recovery, light and dark themes, keyboard interaction, native control tools, and usage monitoring. Connection refreshes without a page reload, offline states and a stalled model-list request were covered separately by a DOM-level check (jsdom + React rendering the real `client.js` against stubbed host services). These settings-page checks did not exercise a personal Desktop profile or paid models. The compatibility table separately records an authorized three-message real-model smoke that only observed the visibility of the team-formation self-check; it does not cover every model or re-evaluation quality in long conversations. The team-formation prompt is guidance, not a guarantee that a model repeats it verbatim or makes the right judgement every time.
 

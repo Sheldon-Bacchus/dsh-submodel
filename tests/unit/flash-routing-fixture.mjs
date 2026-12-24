@@ -2955,7 +2955,8 @@ function monitorFixture(options = {}) {
       },
     };
   }
-  return { watchdog, config, grant, begin, childFor, advance, now: () => now, timers, calls, parentMessages, emit, caller,
+  return { watchdog, config, grant, ctx, parent, definition, begin, childFor, advance, now: () => now, timers, calls,
+    parentMessages, emit, caller,
     assertClean() {
       assertEqual(timers.size, 0);
       watchdog.dispose();
@@ -4326,9 +4327,13 @@ await check('AC-05: verified/fallback 分层、firstAvailableRow 与 allUnavaila
     { provider: 'synthetic-provider', model: 'example-c' },
   ];
   const now = 2000;
+  const readCounts = {};
   const hint = {
     getAvailability(route) {
-      if (route.model === 'example-a') return { status: 'available', observedAt: 1000, validUntil: 5000 };
+      readCounts[route.model] = (readCounts[route.model] ?? 0) + 1;
+      if (route.model === 'example-a') {
+        return { status: 'available', observedAt: 1000, validUntil: 5000, accountGeneration: 'gen-1' };
+      }
       if (route.model === 'example-b') return { status: 'unavailable', observedAt: 1000, validUntil: 5000 };
       return { status: 'unknown', observedAt: 1000 };
     },
@@ -4338,27 +4343,47 @@ await check('AC-05: verified/fallback 分层、firstAvailableRow 与 allUnavaila
   assertEqual(layered.fallback, [rows[2]]);
   assertEqual(layered.skipped, [rows[1]]);
   assertEqual(layered.candidates, [rows[0], rows[2]]);
-  assertEqual(policy.firstAvailableRow(rows, hint, now), rows[0]);
+  const counted = {};
+  const countedHint = {
+    getAvailability: (route) => {
+      counted[route.model] = (counted[route.model] ?? 0) + 1;
+      return { status: 'available', observedAt: 1000, validUntil: 5000, accountGeneration: 'gen-1' };
+    },
+  };
+  assertEqual(policy.firstAvailableRow(rows, countedHint, now), rows[0]);
+  assertEqual(rows.map(row => counted[row.model]), [1, 1, 1], '每个候选路由只读取一次 getAvailability');
   const verifiedFirst = policy.firstAvailableRow([
     { provider: 'synthetic-provider', model: 'example-unknown' },
     { provider: 'synthetic-provider', model: 'example-ok' },
   ], { getAvailability: (route) => route.model === 'example-ok'
-    ? { status: 'available', observedAt: 1000, validUntil: 5000 }
+    ? { status: 'available', observedAt: 1000, validUntil: 5000, accountGeneration: 'gen-ok' }
     : { status: 'unknown', observedAt: 1000 } }, now);
   assertEqual(verifiedFirst.model, 'example-ok', 'verified 层先于 fallback 层，不混排');
   const noEvidence = policy.filterCandidatesByAvailability(rows, undefined, { nowMs: now });
   assertEqual([noEvidence.verified, noEvidence.fallback], [[], rows]);
+  const strong = policy.filterCandidatesByAvailability([rows[0]], {
+    getAvailability: () => ({ status: 'available', observedAt: 1000, validUntil: 5000, accountGeneration: 'gen-1' }),
+  }, { nowMs: now });
+  assertEqual([strong.verified, strong.fallback], [[rows[0]], []], '带非空 accountGeneration 与有效窗口才可进入 verified');
   for (const record of [
     { status: 'available', observedAt: 1000, validUntil: 5000, stale: true },
     { status: 'available', observedAt: 1000, validUntil: 5000, refreshFailed: true },
     { status: 'available', observedAt: 1000, validUntil: 5000, exact: false },
     { status: 'available', observedAt: 1000, validUntil: 1000 },
-    { status: 'available', observedAt: 1000, validUntil: 5000, accountGeneration: 'gen-9' },
-    { status: 'available', observedAt: 1000, validUntil: 5000, accountGeneration: 'gen-other' },
+    { status: 'available', observedAt: 1000, validUntil: 5000, accountGeneration: '' },
+    { status: 'available', observedAt: 1000, validUntil: 5000, accountGeneration: 0 },
+    { status: 'available', observedAt: 1000, accountGeneration: 'gen-1' },
+    { status: 'available', observedAt: 1000, validUntil: 5000, accountGeneration: 'gen-1', provider: 'synthetic-other' },
+    { status: 'available', observedAt: 1000, validUntil: 5000, accountGeneration: 'gen-1', model: 'example-b' },
+    true,
   ]) {
     const out = policy.filterCandidatesByAvailability([rows[0]], { getAvailability: () => record }, { nowMs: now });
     assertEqual([out.verified, out.fallback], [[], [rows[0]]], `可疑可用证据只能进 fallback：${JSON.stringify(record)}`);
   }
+  const entriesMissingModel = policy.filterCandidatesByAvailability([rows[0]], {
+    entries: [{ provider: 'synthetic-provider', status: 'available', observedAt: 1000, validUntil: 5000, accountGeneration: 'gen-1' }],
+  }, { nowMs: now });
+  assertEqual([entriesMissingModel.verified, entriesMissingModel.fallback], [[], [rows[0]]], 'entries 缺 model 不得当作通配');
   const all = policy.filterCandidatesByAvailability(rows, { getAvailability: () => ({ status: 'unavailable', observedAt: 1000, validUntil: 5000 }) }, { nowMs: now });
   assertEqual([all.allUnavailable, all.candidates, all.verified, all.fallback], [true, rows, [], []]);
   assertEqual(policy.firstAvailableRow(rows, { getAvailability: () => ({ status: 'unavailable', observedAt: 1000, validUntil: 5000 }) }, now), rows[0], '全不可用退回配置顺位');
@@ -4420,7 +4445,7 @@ await check('AC-06: renderExpertRoles / renderTemplate {{expertRoles}} / 用户 
 
 await check('AC-02: previewDelegation 零激活只读，与派发同判定，snapshot_invalid/catalog/澄清', () => {
   const input = Object.freeze({ prompt: 'x', role: 'reviewer' });
-  const preview = policy.previewDelegation(input, p1Snap, { nowMs: 1000, computeRevision: config.computeRoutingRevision });
+  const preview = policy.previewDelegation(input, p1Snap, { nowMs: 1000 });
   const dispatched = policy.resolveDelegationArgs({ prompt: 'x', role: 'reviewer' }, 'boss', p1Snap.executor, p1Snap.modelGroups, {
     ...p1Options, revision: p1Snap.revision,
   });
@@ -4431,32 +4456,47 @@ await check('AC-02: previewDelegation 零激活只读，与派发同判定，sna
   assertEqual(preview.catalogKnown, false, '无 catalog 时不猜测目录支持性');
   assert(!Object.hasOwn(preview, 'childId'), '预览不生成 childId');
   assertEqual(Object.keys(input).sort(), ['prompt', 'role'], '输入不得被改写');
-  const blocked = policy.previewDelegation({ prompt: 'x', role: 'rescue' }, p1Snap, { computeRevision: config.computeRoutingRevision });
+  const blocked = policy.previewDelegation({ prompt: 'x', role: 'rescue' }, p1Snap);
   assertEqual([blocked.ok, blocked.protected, blocked.released, blocked.error.code, blocked.activationCount],
     [false, true, false, 'protected', 0]);
   assert(blocked.reasons.includes('role_protected') && blocked.reasons.includes('rescue_role'));
-  const allowed = policy.previewDelegation({ prompt: 'x', role: 'rescue', allow_protected: true }, p1Snap, { computeRevision: config.computeRoutingRevision });
+  const allowed = policy.previewDelegation({ prompt: 'x', role: 'rescue', allow_protected: true }, p1Snap);
   assertEqual([allowed.ok, allowed.released, allowed.protected], [true, true, true]);
-  const unknown = policy.previewDelegation({ prompt: 'x', role: 'plan' }, p1Snap, { computeRevision: config.computeRoutingRevision });
+  const badAllow = policy.previewDelegation({ prompt: 'x', role: 'reviewer', allow_protected: 'true' }, p1Snap);
+  assertEqual([badAllow.ok, badAllow.activationCount, badAllow.error.code], [false, 0, 'allow_protected_invalid']);
+  assert(typeof badAllow.error.reason === 'string' && badAllow.error.reason.length > 0, '非布尔 allow_protected 必须说明原因');
+  const unknown = policy.previewDelegation({ prompt: 'x', role: 'plan' }, p1Snap);
   assertEqual([unknown.ok, unknown.activationCount, unknown.clarification.code, unknown.error.code],
     [false, 0, 'CLARIFICATION_REQUIRED', 'CLARIFICATION_REQUIRED']);
   assertEqual(unknown.clarification.choices, p1Snap.expertRoles.map(role => role.id));
   const noRev = policy.previewDelegation(input, { ...p1Snap, revision: undefined });
   assertEqual(noRev.error.code, 'snapshot_invalid');
-  const tampered = policy.previewDelegation(input, { ...p1Snap, revision: 'sha256:deadbeef' }, { computeRevision: config.computeRoutingRevision });
+  const tampered = policy.previewDelegation(input, { ...p1Snap, revision: 'sha256:deadbeef' });
   assertEqual([tampered.ok, tampered.revision, tampered.error.code], [false, null, 'snapshot_invalid']);
   const noCatalog = policy.previewDelegation({ prompt: 'x', role: 'reviewer' }, p1Snap, {
-    computeRevision: config.computeRoutingRevision, catalog: { has: () => false, supportedEfforts: () => [] },
+    catalog: { has: () => false, supportedEfforts: () => [] },
   });
   assertEqual([noCatalog.ok, noCatalog.error.code], [false, 'model_unavailable']);
   const badEffort = policy.previewDelegation({ prompt: 'x', role: 'reviewer' }, p1Snap, {
-    computeRevision: config.computeRoutingRevision, catalog: { has: () => true, supportedEfforts: () => ['low'] },
+    catalog: { has: () => true, supportedEfforts: () => ['low'] },
   });
   assertEqual([badEffort.ok, badEffort.error.code], [false, 'effort_unsupported']);
   const okCatalog = policy.previewDelegation({ prompt: 'x', role: 'reviewer' }, p1Snap, {
-    computeRevision: config.computeRoutingRevision, catalog: { has: () => true, supportedEfforts: () => ['high'] },
+    catalog: { has: () => true, supportedEfforts: () => ['high'] },
   });
   assertEqual([okCatalog.ok, okCatalog.catalogKnown], [true, true]);
+  const thrownCatalog = policy.previewDelegation({ prompt: 'x', role: 'reviewer' }, p1Snap, {
+    catalog: { has: () => { throw new Error('catalog offline'); }, supportedEfforts: () => ['high'] },
+  });
+  assertEqual([thrownCatalog.ok, thrownCatalog.catalogKnown], [true, false], '目录读取失败不得伪称已知');
+  const derivedBoss = policy.previewDelegation({ prompt: 'x' }, p1Snap);
+  assertEqual([derivedBoss.ok, derivedBoss.route, derivedBoss.routeSource],
+    [true, 'synthetic-provider:example-exec', 'group'], '无路由提示默认 boss 模式，无角色首派取 executors 组');
+  const derivedEconomy = policy.previewDelegation({ prompt: 'x' }, p1Snap, {
+    route: p1Snap.executor, routingPolicy: { executor: p1Snap.executor },
+  });
+  assertEqual([derivedEconomy.ok, derivedEconomy.route, derivedEconomy.routeSource],
+    [true, undefined, undefined], 'economize 模式无角色调用不补 executor 路由');
 });
 
 await check('AC-04: resolveRetryEffort 角色默认优先于目标行，均缺省略', () => {
@@ -4646,10 +4686,19 @@ await check('P2/AC-09: 回执无实测模型时 modelApplied=unknown，绝不把
   const fx = p2xDelegate();
   await fx.tool.execute({ prompt: 'TASK', role: 'reviewer' }, p2xExec());
   const attr = p2xParseAttribution(fx.logs, P2X_DELEGATE_LOG);
-  assertEqual(attr.observedModel, 'synthetic-other:example-review');
-  assertEqual(attr.modelApplied, 'unknown');
+  assertEqual([attr.requestedModel, attr.observedModel, attr.modelApplied],
+    ['synthetic-other:example-review', 'unknown', 'unknown'], '仅 activation 回执没有实测模型，请求目标不得冒充实测');
   assertEqual(attr.childId, fx.calls[0].parsed.name);
   assert(attr.modelApplied !== attr.childId, 'childId must never be reported as the applied model');
+
+  const measured = p2xDelegate({
+    receipt: () => ({ kind: 'activation', name: 'child-1', provider: 'synthetic-other', model: 'example-review' }),
+  });
+  await measured.tool.execute({ prompt: 'TASK', role: 'reviewer' }, p2xExec());
+  const real = p2xParseAttribution(measured.logs, P2X_DELEGATE_LOG);
+  assertEqual([real.requestedModel, real.observedModel, real.modelApplied],
+    ['synthetic-other:example-review', 'synthetic-other:example-review', 'synthetic-other:example-review'],
+    '回执携带可信 provider+model 时如实记录实测模型');
 });
 
 await check('P2/AC-07: 单源门禁拒绝配置外显式 pair，revision 漂移零激活失效', async () => {
@@ -4757,10 +4806,11 @@ await check('P2/AC-05: rescue tier 不登记看护，受保护任务不自动改
   assert(ticket !== undefined);
   const run = world.childFor(ticket, 'child-p', { provider: 'synthetic-provider', model: 'example-a' });
   world.watchdog.finish(ticket, run.receipt);
+  const retryPolicy = exhaustGroupRetries(run, { provider: 'synthetic-provider', model: 'example-a' });
   run.usage();
-  run.fail();
+  run.fail({ retryPolicy });
   await flush();
-  assertEqual(world.calls.length, 0, 'protected jobs must not be auto-rerouted');
+  assertEqual(world.calls.length, 0, 'protected jobs must not be auto-rerouted even when retries are exhausted');
   world.assertClean();
 });
 
@@ -4793,9 +4843,67 @@ await check('P2/AC-05+AC-09: 看护改派按角色默认档位覆盖目标行并
     ['synthetic-provider', 'example-d', 'high'], 'role default must override the target row default');
   const attr = p2xParseAttribution(logs, P2X_WATCHDOG_LOG);
   assertEqual([attr.routeSource, attr.protectedBypassed], ['fallback', false]);
-  assertEqual([attr.observedModel, attr.modelApplied], ['synthetic-provider:example-d', 'unknown']);
+  assertEqual([attr.requestedModel, attr.observedModel, attr.modelApplied],
+    ['synthetic-provider:example-d', 'unknown', 'unknown'], 'activation 回执没有实测模型，改派目标不得冒充实测');
   assertEqual([attr.requestedEffort, attr.appliedEffort], ['high', 'high']);
   world.assertClean();
+
+  const measuredLogs = [];
+  const measured = monitorFixture({
+    modelGroups: roleGroups,
+    allowedModels: [{ provider: 'synthetic-provider', model: 'example-d' }],
+    effortPolicy: DEFAULT_POLICY,
+    logger: { info: line => measuredLogs.push(line), warn: line => measuredLogs.push(line) },
+    execute: async (input) => {
+      const parsed = JSON.parse(input.calls[0].arguments);
+      return {
+        results: [{
+          callId: input.calls[0].id,
+          result: { isError: false, value: { kind: 'activation', name: parsed.name, provider: 'synthetic-provider', model: 'example-d' } },
+        }],
+        additionalContexts: [], concluded: false,
+      };
+    },
+  });
+  const measuredTicket = measured.begin('ordinary', { provider: 'synthetic-provider', model: 'example-a' }, 'expert',
+    { role: p2xWorkerRole() });
+  const measuredRun = measured.childFor(measuredTicket, 'child-m', { provider: 'synthetic-provider', model: 'example-a' });
+  measured.watchdog.finish(measuredTicket, measuredRun.receipt);
+  const measuredRetryPolicy = exhaustGroupRetries(measuredRun, { provider: 'synthetic-provider', model: 'example-a' });
+  measuredRun.usage();
+  measuredRun.fail({ retryPolicy: measuredRetryPolicy });
+  await flush();
+  assertEqual(measured.calls.length, 1);
+  const measuredAttr = p2xParseAttribution(measuredLogs, P2X_WATCHDOG_LOG);
+  assertEqual([measuredAttr.requestedModel, measuredAttr.observedModel, measuredAttr.modelApplied],
+    ['synthetic-provider:example-d', 'synthetic-provider:example-d', 'synthetic-provider:example-d'],
+    '改派回执携带可信 provider+model 时如实记录');
+  measured.assertClean();
+
+  const failedLogs = [];
+  const failedWorld = monitorFixture({
+    modelGroups: roleGroups,
+    allowedModels: [{ provider: 'synthetic-provider', model: 'example-d' }],
+    effortPolicy: DEFAULT_POLICY,
+    logger: { info: line => failedLogs.push(line), warn: line => failedLogs.push(line) },
+    execute: async (input) => ({
+      results: [{ callId: input.calls[0].id, result: { isError: true, error: { message: 'host refused reroute' } } }],
+      additionalContexts: [], concluded: false,
+    }),
+  });
+  const failedTicket = failedWorld.begin('ordinary', { provider: 'synthetic-provider', model: 'example-a' }, 'expert',
+    { role: p2xWorkerRole() });
+  const failedRun = failedWorld.childFor(failedTicket, 'child-f2', { provider: 'synthetic-provider', model: 'example-a' });
+  failedWorld.watchdog.finish(failedTicket, failedRun.receipt);
+  const failedRetryPolicy = exhaustGroupRetries(failedRun, { provider: 'synthetic-provider', model: 'example-a' });
+  failedRun.usage();
+  failedRun.fail({ retryPolicy: failedRetryPolicy });
+  await flush();
+  assertEqual(failedWorld.calls.length, 1);
+  const failedAttr = p2xParseAttribution(failedLogs, P2X_WATCHDOG_LOG);
+  assertEqual([failedAttr.requestedModel, failedAttr.observedModel, failedAttr.modelApplied],
+    ['synthetic-provider:example-d', 'unknown', 'unknown'], '失败回执也必须诚实记录未知归因，不得吞掉');
+  failedWorld.assertClean();
 });
 
 await check('P2/AC-07: 看护改派在 revision 漂移后放弃，未漂移时照常改派', async () => {
@@ -4830,6 +4938,540 @@ await check('P2/AC-07: 看护改派在 revision 漂移后放弃，未漂移时�
   assertEqual(drifted.calls.length, 0, 'drifted revision must abandon the reroute');
   assert(drifted.parentMessages.length >= 1, 'drift must fall back to a manual notice');
   drifted.assertClean();
+});
+
+await check('P1 #1: 真实 createDelegateTool + installWatchdog 联合夹具：登记名=发送名、finish 不清 job、撞名重试清旧 ticket 按新名重登', async () => {
+  const runJoint = async (collision) => {
+    const begins = [];
+    const finishes = [];
+    const executions = [];
+    let latestTicket;
+    const world = monitorFixture({
+      modelGroups: P2X_GROUPS,
+      allowedModels: [{ provider: 'synthetic-provider', model: 'example-a' }],
+      effortPolicy: DEFAULT_POLICY,
+      revision: 'auto',
+      watchdog: { tiers: ['expert', 'executor'] },
+      execute: async (input) => {
+        const callId = input.calls[0].id;
+        const parsed = JSON.parse(input.calls[0].arguments);
+        executions.push(parsed);
+        if (collision && executions.length === 1) {
+          return {
+            results: [{ callId, result: { isError: true, error: { message: 'subagent name is already used' } } }],
+            additionalContexts: [], concluded: false,
+          };
+        }
+        assert(latestTicket !== undefined, 'begin must be called before the host execute');
+        world.childFor(latestTicket, `child-j${executions.length}`, { provider: parsed.provider, model: parsed.model });
+        return {
+          results: [{ callId, result: { isError: false, value: { kind: 'activation', name: parsed.name } } }],
+          additionalContexts: [], concluded: false,
+        };
+      },
+    });
+    const origBegin = world.watchdog.begin;
+    const origFinish = world.watchdog.finish;
+    world.watchdog.begin = (...args) => {
+      const ticket = origBegin(...args);
+      latestTicket = ticket;
+      begins.push({ ticket, args });
+      return ticket;
+    };
+    world.watchdog.finish = (ticket, receipt) => {
+      finishes.push({ ticket, receipt });
+      return origFinish(ticket, receipt);
+    };
+    const tool = delegation.createDelegateTool({
+      ctx: world.ctx,
+      nativeDefinition: world.definition,
+      executor: { provider: 'synthetic-provider', model: 'example-exec', reasoningEffort: '' },
+      modelGroups: P2X_GROUPS,
+      expertRoles: [p2xWorkerRole()],
+      effortPolicy: DEFAULT_POLICY,
+      watchdog: world.watchdog,
+      logger: { info: () => {}, warn: () => {} },
+    });
+    const receipt = await tool.execute({ prompt: 'TASK', role: 'worker' }, p2xExec());
+    return { world, begins, finishes, executions, receipt };
+  };
+
+  const normal = await runJoint(false);
+  assertEqual(normal.executions.length, 1);
+  assertEqual(normal.begins.length, 1);
+  assertEqual(normal.finishes.length, 1);
+  assertEqual(normal.executions[0].name, normal.begins[0].args[0].name,
+    'watchdog.begin 登记的名字必须等于实际发送给宿主的 name');
+  assertEqual(normal.executions[0].model, 'example-a');
+  assert(normal.finishes[0].ticket === normal.begins[0].ticket, 'finish 必须收到 begin 登记的那张 ticket');
+  assertEqual(normal.finishes[0].receipt, normal.receipt, 'finish 必须拿到 activation 回执');
+  assertEqual(normal.world.timers.size, 1, 'finish 接受成功后不得误清 job（保留 attemptTimer）');
+  normal.world.watchdog.dispose();
+  normal.world.assertClean();
+
+  const retried = await runJoint(true);
+  assertEqual(retried.executions.length, 2, '撞名重试必须重新调用宿主');
+  assertEqual(retried.begins.length, 2);
+  assertEqual(retried.finishes.length, 2);
+  assertEqual(retried.executions[0].name, retried.begins[0].args[0].name);
+  assert(retried.finishes[0].ticket === retried.begins[0].ticket, '撞名前必须清理旧 ticket');
+  assertEqual(retried.finishes[0].receipt, undefined, '清理旧 ticket 时不得伪造成功回执');
+  assert(retried.begins[1].args[0].name !== retried.begins[0].args[0].name, '重试必须换新名');
+  assertEqual(retried.executions[1].name, retried.begins[1].args[0].name, '重登 ticket 必须用实际要发的名字');
+  assert(retried.finishes[1].ticket === retried.begins[1].ticket, '新 ticket 必须由新 begin 登记');
+  assertEqual(retried.finishes[1].receipt, retried.receipt);
+  assertEqual(retried.world.timers.size, 1, '旧 job timer 必须清理，新 job 接受后只剩 attemptTimer');
+  retried.world.watchdog.dispose();
+  retried.world.assertClean();
+});
+
+await check('P1 #6: 撞名重试跨 await 漂移：第二轮不再调用宿主、抛 snapshot_drifted 并清理 ticket', async () => {
+  let current = P2X_SNAP.revision;
+  const hostCalls = [];
+  const fx = p2xDelegate({
+    currentRevision: () => current,
+    ctx: {
+      tools: {
+        execute: async (input) => {
+          hostCalls.push(input);
+          current = `sha256:${'1'.repeat(64)}`; // config changes while the host await is in flight
+          return {
+            results: [{ callId: input.calls[0].id,
+              result: { isError: true, error: { message: 'subagent name is already used' } } }],
+            additionalContexts: [], concluded: false,
+          };
+        },
+      },
+    },
+  });
+  let thrown;
+  try { await fx.tool.execute({ prompt: 'TASK', role: 'reviewer' }, p2xExec()); } catch (error) { thrown = error; }
+  assert(thrown, 'drift across collision retry must stop');
+  assertEqual([thrown.code, thrown.reason, thrown.activationCount], ['snapshot_drifted', 'revision_changed', 0]);
+  assertEqual(hostCalls.length, 1, '漂移后第二轮绝不能再调用 ctx.tools.execute');
+  assertEqual(fx.begins.length, 1, '漂移后不得按新名重登 ticket');
+  assertEqual(fx.finishes.length, 1, '漂移停止前必须清理撞名的那张 ticket');
+  assertEqual([fx.finishes[0].receipt, fx.finishes[0].ticket.id], [undefined, 't1']);
+});
+
+await check('P1 #4: boss 无角色首派按 executors 可用性选（D-03 A）；全不可用保留原序并单次告警', async () => {
+  const groups = {
+    executors: [
+      { provider: 'synthetic-provider', model: 'example-down' },
+      { provider: 'synthetic-provider', model: 'example-up' },
+    ],
+    experts: [],
+  };
+  const partial = p2xAvailability({});
+  const availability = {
+    getAvailability: (route, nowMs) => {
+      if (route.provider !== 'synthetic-provider') return undefined;
+      if (route.model === 'example-down') {
+        return { status: 'unavailable', observedAt: nowMs, validUntil: nowMs + 60000 };
+      }
+      if (route.model === 'example-up') {
+        return { status: 'available', accountGeneration: 'gen-1', observedAt: nowMs, validUntil: nowMs + 60000 };
+      }
+      return partial.getAvailability(route, nowMs);
+    },
+  };
+  const fx = p2xDelegate({
+    modelGroups: groups,
+    executor: groups.executors[0],
+    availability,
+    expertRoles: [p2xWorkerRole()],
+  });
+  await fx.tool.execute({ prompt: 'TASK' }, p2xExec());
+  assertEqual([fx.calls[0].parsed.provider, fx.calls[0].parsed.model],
+    ['synthetic-provider', 'example-up'], 'boss 无角色首派必须跳过不可用首行，按 verified 层选择');
+  assertEqual([fx.begins[0].tier, fx.begins[0].meta.routeSource], ['executor', 'group']);
+
+  const allDown = {
+    getAvailability: (route, nowMs) => (route.provider === 'synthetic-provider'
+      ? { status: 'unavailable', observedAt: nowMs, validUntil: nowMs + 60000 }
+      : undefined),
+  };
+  const none = p2xDelegate({
+    modelGroups: groups,
+    executor: groups.executors[0],
+    availability: allDown,
+    expertRoles: [p2xWorkerRole()],
+  });
+  await none.tool.execute({ prompt: 'TASK' }, p2xExec());
+  assertEqual([none.calls[0].parsed.provider, none.calls[0].parsed.model],
+    ['synthetic-provider', 'example-down'], '全不可用时必须保留配置原序 fail-open');
+  const warnLine = 'dsh-submodel: delegate_task all candidates marked unavailable, falling back to config order';
+  assertEqual(none.logs.filter(line => line === warnLine).length, 1, '首派 allUnavailable 必须单次告警，不得静默');
+});
+
+await check('P1 #4: 看护 [unknown B, verified C] 分层优先 verified；watchdog allUnavailable 单次告警并保留原序', async () => {
+  const groups = {
+    executors: [{ provider: 'synthetic-provider', model: 'example-exec' }],
+    experts: [
+      { provider: 'synthetic-provider', model: 'example-a' },
+      { provider: 'synthetic-provider', model: 'example-b' },
+      { provider: 'synthetic-provider', model: 'example-c' },
+    ],
+  };
+  const layerAvailability = {
+    getAvailability: (route, nowMs) => {
+      if (route.provider !== 'synthetic-provider') return undefined;
+      if (route.model === 'example-c') {
+        return { status: 'available', accountGeneration: 'gen-1', observedAt: nowMs, validUntil: nowMs + 60000 };
+      }
+      return undefined;
+    },
+  };
+  const world = monitorFixture({
+    modelGroups: groups,
+    allowedModels: [
+      { provider: 'synthetic-provider', model: 'example-b' },
+      { provider: 'synthetic-provider', model: 'example-c' },
+    ],
+    effortPolicy: DEFAULT_POLICY,
+    availability: layerAvailability,
+    execute: p2xSuccess,
+  });
+  const ticket = world.begin('ordinary', { provider: 'synthetic-provider', model: 'example-a' }, 'expert');
+  assert(ticket !== undefined);
+  const run = world.childFor(ticket, 'child-l', { provider: 'synthetic-provider', model: 'example-a' });
+  world.watchdog.finish(ticket, run.receipt);
+  const retryPolicy = exhaustGroupRetries(run, { provider: 'synthetic-provider', model: 'example-a' });
+  run.usage();
+  run.fail({ retryPolicy });
+  await flush();
+  assertEqual(world.calls.length, 1);
+  const chosen = JSON.parse(world.calls[0].calls[0].arguments);
+  assertEqual([chosen.provider, chosen.model], ['synthetic-provider', 'example-c'],
+    'verified 层必须优先于更靠前的 unknown/fallback 候选');
+  world.assertClean();
+
+  const warnLine = 'dsh-submodel: watchdog all candidates marked unavailable, falling back to config order';
+  const logs = [];
+  const allDown = monitorFixture({
+    modelGroups: groups,
+    allowedModels: [
+      { provider: 'synthetic-provider', model: 'example-b' },
+      { provider: 'synthetic-provider', model: 'example-c' },
+    ],
+    effortPolicy: DEFAULT_POLICY,
+    availability: {
+      getAvailability: (route, nowMs) => (route.provider === 'synthetic-provider'
+        ? { status: 'unavailable', observedAt: nowMs, validUntil: nowMs + 60000 }
+        : undefined),
+    },
+    logger: { info: line => logs.push(line), warn: line => logs.push(line) },
+    execute: p2xSuccess,
+  });
+  const downTicket = allDown.begin('ordinary', { provider: 'synthetic-provider', model: 'example-a' }, 'expert');
+  assert(downTicket !== undefined);
+  assertEqual(logs.filter(line => line === warnLine).length, 1, '看护 allUnavailable 必须在 begin 时单次告警');
+  const downRun = allDown.childFor(downTicket, 'child-ld', { provider: 'synthetic-provider', model: 'example-a' });
+  allDown.watchdog.finish(downTicket, downRun.receipt);
+  const downRetryPolicy = exhaustGroupRetries(downRun, { provider: 'synthetic-provider', model: 'example-a' });
+  downRun.usage();
+  downRun.fail({ retryPolicy: downRetryPolicy });
+  await flush();
+  assertEqual(allDown.calls.length, 1, '全不可用也必须 fail-open 允许改派');
+  const replacement = JSON.parse(allDown.calls[0].calls[0].arguments);
+  assertEqual([replacement.provider, replacement.model], ['synthetic-provider', 'example-b'],
+    'allUnavailable 时必须保留配置原序');
+  assertEqual(logs.filter(line => line === warnLine).length, 1, '整个改派周期只应告警一次');
+  allDown.assertClean();
+});
+
+await check('P1 #7: 跨组重复路由保护：checkProtection / delegate_task / watchdog 均不可被低档/空档遮蔽', async () => {
+  const dupLow = { provider: 'synthetic-provider', model: 'example-dup-low', reasoningEffort: 'low' };
+  const dupBare = { provider: 'synthetic-provider', model: 'example-dup-bare' };
+  const dupGroups = {
+    executors: [
+      { provider: 'synthetic-provider', model: 'example-dup-low', reasoningEffort: 'max' },
+      { provider: 'synthetic-provider', model: 'example-dup-bare', reasoningEffort: 'max' },
+    ],
+    experts: [
+      { provider: 'synthetic-provider', model: 'example-dup-low', reasoningEffort: 'low' },
+      { provider: 'synthetic-provider', model: 'example-dup-bare' },
+    ],
+  };
+  assertEqual(policy.routeRowEfforts(dupGroups, dupLow), ['max', 'low']);
+  assertEqual(policy.routeRowEfforts(dupGroups, dupBare), ['max']);
+  for (const pair of [dupLow, dupBare]) {
+    const checked = policy.checkProtection({
+      role: p2xWorkerRole(),
+      requestedEffort: 'high',
+      modelEffort: pair.reasoningEffort,
+      modelEfforts: policy.routeRowEfforts(dupGroups, pair),
+      effortPolicy: DEFAULT_POLICY,
+      allowProtected: false,
+    });
+    assertEqual([checked.ok, checked.effectiveProtected], [false, true],
+      `跨组重复路由 ${pair.model} 必须判定受保护`);
+    assert(checked.reasons.includes('model_protected'), `${pair.model}: 必须报告 model_protected`);
+  }
+
+  for (const variant of ['low', 'bare']) {
+    const expertRow = variant === 'low'
+      ? { provider: 'synthetic-provider', model: 'example-dup', reasoningEffort: 'low' }
+      : { provider: 'synthetic-provider', model: 'example-dup' };
+    const groups = {
+      executors: [{ provider: 'synthetic-provider', model: 'example-dup', reasoningEffort: 'max' }],
+      experts: [expertRow],
+    };
+    const fx = p2xDelegate({ modelGroups: groups, expertRoles: [p2xWorkerRole()] });
+    let thrown;
+    try { await fx.tool.execute({ prompt: 'TASK', role: 'worker' }, p2xExec()); } catch (error) { thrown = error; }
+    assert(thrown, `${variant}: 跨组重复路由必须拒绝`);
+    assertEqual([thrown.code, thrown.activationCount], ['protected', 0]);
+    assert(thrown.reasons.includes('model_protected'), `${variant}: 必须报告 model_protected`);
+    assertEqual([fx.calls.length, fx.begins.length, fx.finishes.length], [0, 0, 0]);
+  }
+
+  const watchdogGroups = {
+    executors: [
+      { provider: 'synthetic-provider', model: 'example-dup-low', reasoningEffort: 'max' },
+      { provider: 'synthetic-provider', model: 'example-dup-bare', reasoningEffort: 'max' },
+    ],
+    experts: [
+      { provider: 'synthetic-provider', model: 'example-a' },
+      { provider: 'synthetic-provider', model: 'example-dup-low', reasoningEffort: 'low' },
+      { provider: 'synthetic-provider', model: 'example-dup-bare' },
+      { provider: 'synthetic-provider', model: 'example-z' },
+    ],
+  };
+  const world = monitorFixture({
+    modelGroups: watchdogGroups,
+    allowedModels: [
+      { provider: 'synthetic-provider', model: 'example-dup-low' },
+      { provider: 'synthetic-provider', model: 'example-dup-bare' },
+      { provider: 'synthetic-provider', model: 'example-z' },
+    ],
+    effortPolicy: DEFAULT_POLICY,
+    execute: p2xSuccess,
+  });
+  const ticket = world.begin('ordinary', { provider: 'synthetic-provider', model: 'example-a' }, 'expert');
+  assert(ticket !== undefined);
+  const run = world.childFor(ticket, 'child-e', { provider: 'synthetic-provider', model: 'example-a' });
+  world.watchdog.finish(ticket, run.receipt);
+  const retryPolicy = exhaustGroupRetries(run, { provider: 'synthetic-provider', model: 'example-a' });
+  run.usage();
+  run.fail({ retryPolicy });
+  await flush();
+  assertEqual(world.calls.length, 1, '必须跳过跨组受保护候选并改派到 example-z');
+  const replacement = JSON.parse(world.calls[0].calls[0].arguments);
+  assertEqual([replacement.provider, replacement.model], ['synthetic-provider', 'example-z'],
+    'experts 低档/空档不得遮蔽 executors 同名 max 档保护');
+  world.assertClean();
+});
+
+await check('P1 #4+f: 异构审阅显式 max 不按默认 high 误算；不硬编码 executeRoute 时锚点按可用性动态求解', async () => {
+  const reviewer = P2X_SNAP.expertRoles.find(role => role.id === 'reviewer');
+  assert(reviewer, 'reviewer builtin role must exist');
+  assertEqual(reviewer.defaultEffort, 'high');
+
+  const byDefault = p2xDelegate();
+  await byDefault.tool.execute({ prompt: 'TASK', role: 'reviewer' }, p2xExec());
+  assertEqual([byDefault.calls[0].parsed.provider, byDefault.calls[0].parsed.model, byDefault.calls[0].parsed.reasoning_effort],
+    ['synthetic-other', 'example-review', 'high']);
+  assertEqual([byDefault.begins[0].meta.heterogeneousReview, byDefault.begins[0].meta.executeAnchor],
+    [true, 'synthetic-provider:example-exec']);
+
+  const explicitMax = p2xDelegate();
+  await explicitMax.tool.execute({ prompt: 'TASK', role: 'reviewer', reasoning_effort: 'max', allow_protected: true }, p2xExec());
+  assertEqual([explicitMax.calls[0].parsed.provider, explicitMax.calls[0].parsed.model, explicitMax.calls[0].parsed.reasoning_effort],
+    ['synthetic-provider', 'example-exec', 'max'],
+    '显式 max 必须按 max 计算候选保护，不能按角色默认 high 误选 example-review');
+  const meta = explicitMax.begins[0].meta;
+  assertEqual([meta.requestedEffort, meta.appliedEffort], ['max', 'max']);
+  assertEqual([meta.heterogeneousReview, meta.heterogeneousReason], [false, 'single_candidate']);
+  assertEqual([meta.protected, meta.protectedBypassed], [true, true]);
+
+  const unauth = p2xDelegate();
+  let thrown;
+  try {
+    await unauth.tool.execute({ prompt: 'TASK', role: 'reviewer', reasoning_effort: 'max' }, p2xExec());
+  } catch (error) { thrown = error; }
+  assert(thrown, 'max without allow_protected must be rejected');
+  assertEqual([thrown.code, thrown.activationCount], ['protected', 0]);
+  assert(thrown.reasons.includes('protected_effort'), '必须报告 protected_effort');
+  assertEqual([unauth.calls.length, unauth.begins.length, unauth.finishes.length], [0, 0, 0]);
+
+  const anchorGroups = {
+    executors: [
+      { provider: 'synthetic-provider', model: 'example-down' },
+      { provider: 'synthetic-provider', model: 'example-exec' },
+    ],
+    experts: [
+      { provider: 'synthetic-provider', model: 'example-exec' },
+      { provider: 'synthetic-provider', model: 'example-review' },
+    ],
+  };
+  const anchorAvailability = {
+    getAvailability: (route, nowMs) => {
+      if (route.provider !== 'synthetic-provider') return undefined;
+      if (route.model === 'example-down') {
+        return { status: 'unavailable', observedAt: nowMs, validUntil: nowMs + 60000 };
+      }
+      if (route.model === 'example-exec' || route.model === 'example-review') {
+        return { status: 'available', accountGeneration: 'gen-1', observedAt: nowMs, validUntil: nowMs + 60000 };
+      }
+      return undefined;
+    },
+  };
+  const dynamic = p2xDelegate({
+    executor: { provider: 'synthetic-provider', model: 'example-down' },
+    modelGroups: anchorGroups,
+    availability: anchorAvailability,
+  });
+  await dynamic.tool.execute({ prompt: 'TASK', role: 'reviewer' }, p2xExec());
+  assertEqual([dynamic.calls[0].parsed.provider, dynamic.calls[0].parsed.model],
+    ['synthetic-provider', 'example-review'],
+    '动态锚点=可用 example-exec，异构分离必须跳过锚点选 example-review（若硬编码 executeRoute=executor 会误选 example-exec）');
+  assertEqual([dynamic.begins[0].meta.executeAnchor, dynamic.begins[0].meta.heterogeneousReview],
+    ['synthetic-provider:example-exec', true], '不传 executeRoute 时锚点必须按可用性动态求解');
+});
+
+await check('P2: 替身 ticket 携带 role/allow_protected 时最终转发边界仍剥离控制参数', async () => {
+  const fx = p2xDelegate({
+    watchdog: {
+      begin(args) {
+        return { args: { ...args, role: 'reviewer', allow_protected: true }, id: 'spoof' };
+      },
+      finish() {},
+      dispose() {},
+    },
+  });
+  await fx.tool.execute({ prompt: 'TASK', role: 'reviewer', allow_protected: true }, p2xExec());
+  const sent = fx.calls[0].parsed;
+  assert(!Object.hasOwn(sent, 'role'), 'forwarded args must not contain role even when a ticket carries it');
+  assert(!Object.hasOwn(sent, 'allow_protected'), 'forwarded args must not contain allow_protected even when a ticket carries it');
+  assertEqual([sent.provider, sent.model], ['synthetic-other', 'example-review']);
+});
+
+await check('P2-1: settingOps 跳过未出现的 undefined 字段，不向未水合配置发出 value:undefined', () => {
+  const ops = config.settingOps(config.SETUP_FIELDS, {
+    modelGroups: { executors: [{ provider: 'synthetic-provider', model: 'example-exec' }], experts: [] },
+    economyRoutes: [],
+  });
+  assertEqual(ops.map((op) => op.path[0]), ['modelGroups', 'economyRoutes']);
+  assert(ops.every((op) => op.value !== undefined), 'settingOps must not emit undefined values');
+});
+
+await check('P2-2: verifyCatalogModels 兼容 DSH reasoning.efforts 对象数组形态并拒绝不支持的档位', async () => {
+  const fx = p2xDelegate({
+    catalog: {
+      listModels: async () => [
+        { id: 'example-review', reasoning: { efforts: [{ id: 'low', name: 'Low' }, { id: 'medium', name: 'Medium' }] } },
+      ],
+    },
+  });
+  let caught;
+  try {
+    await fx.tool.execute({ prompt: 'TASK', role: 'reviewer', reasoning_effort: 'high' }, p2xExec());
+  } catch (error) {
+    caught = error;
+  }
+  assert(caught !== undefined, 'unsupported effort in reasoning.efforts must be refused');
+  assertEqual(caught.code, 'effort_unsupported');
+  assertEqual(fx.calls.length, 0, 'refused catalog effort check must not activate host tool');
+
+  const okFx = p2xDelegate({
+    catalog: {
+      listModels: async () => [
+        { id: 'example-review', reasoning: { efforts: [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }] } },
+      ],
+    },
+  });
+  await okFx.tool.execute({ prompt: 'TASK', role: 'reviewer', reasoning_effort: 'high' }, p2xExec());
+  assertEqual(okFx.calls.length, 1);
+});
+
+await check('P2-3: 看护 verified 层全命中保护时仍可回落到未受保护的 fallback 层', async () => {
+  const groups = {
+    executors: [{ provider: 'synthetic-provider', model: 'example-exec' }],
+    experts: [
+      { provider: 'synthetic-provider', model: 'example-a' },
+      { provider: 'synthetic-provider', model: 'example-b', reasoningEffort: 'low' },
+      { provider: 'synthetic-provider', model: 'example-c', reasoningEffort: 'max' },
+    ],
+  };
+  const world = monitorFixture({
+    modelGroups: groups,
+    allowedModels: [
+      { provider: 'synthetic-provider', model: 'example-b' },
+      { provider: 'synthetic-provider', model: 'example-c' },
+    ],
+    effortPolicy: DEFAULT_POLICY,
+    availability: {
+      getAvailability: (route, nowMs) => (route.provider === 'synthetic-provider' && route.model === 'example-c'
+        ? { status: 'available', accountGeneration: 'gen-1', observedAt: nowMs, validUntil: nowMs + 60000 }
+        : undefined),
+    },
+    execute: p2xSuccess,
+  });
+  const ticket = world.begin('ordinary', { provider: 'synthetic-provider', model: 'example-a' }, 'expert');
+  assert(ticket !== undefined);
+  const run = world.childFor(ticket, 'child-p23', { provider: 'synthetic-provider', model: 'example-a' });
+  world.watchdog.finish(ticket, run.receipt);
+  const retryPolicy = exhaustGroupRetries(run, { provider: 'synthetic-provider', model: 'example-a' });
+  run.usage();
+  run.fail({ retryPolicy });
+  await flush();
+  assertEqual(world.calls.length, 1, 'unprotected fallback candidate must remain eligible when verified is protected');
+  const chosen = JSON.parse(world.calls[0].calls[0].arguments);
+  assertEqual([chosen.provider, chosen.model], ['synthetic-provider', 'example-b']);
+  world.assertClean();
+});
+
+await check('P2-5/P2-6: 显式 executeRoute 不被启发式覆盖；外层 stale/refreshFailed 失败开放；纯空白角色名被拒', () => {
+  const groups = {
+    executors: [
+      { provider: 'synthetic-provider', model: 'example-exec' },
+      { provider: 'synthetic-provider', model: 'example-exec-2' },
+    ],
+    experts: [
+      { provider: 'synthetic-provider', model: 'example-exec-2' },
+      { provider: 'synthetic-provider', model: 'example-review' },
+    ],
+  };
+  const reviewer = config.DEFAULT_EXPERT_ROLES.find((role) => role.id === 'reviewer');
+  const explicitAnchor = policy.resolveRoleRoute(reviewer, {}, {
+    modelGroups: groups,
+    executor: groups.executors[0],
+    executeRoute: groups.executors[0],
+    availability: {
+      getAvailability: (route, nowMs) => (route.model === 'example-exec-2' || route.model === 'example-review'
+        ? { status: 'available', accountGeneration: 'gen-1', observedAt: nowMs, validUntil: nowMs + 60000 }
+        : undefined),
+    },
+    nowMs: 2000,
+    effortPolicy: DEFAULT_POLICY,
+  });
+  assertEqual(explicitAnchor.executeAnchor, 'synthetic-provider:example-exec',
+    'explicit executeRoute matching executors[0] must be honored verbatim');
+  assertEqual([explicitAnchor.route.model, explicitAnchor.heterogeneousReview], ['example-exec-2', true]);
+
+  const rows = [{ provider: 'synthetic-provider', model: 'example-a' }];
+  const outerStale = policy.filterCandidatesByAvailability(rows, {
+    stale: true,
+    entries: [{ provider: 'synthetic-provider', model: 'example-a', status: 'unavailable', observedAt: 2000, validUntil: 5000 }],
+  }, { nowMs: 2000 });
+  assertEqual([outerStale.allUnavailable, outerStale.candidates, outerStale.verified, outerStale.fallback],
+    [false, rows, [], rows]);
+  const outerFailed = policy.filterCandidatesByAvailability(rows, {
+    refreshFailed: true,
+    entries: [{ provider: 'synthetic-provider', model: 'example-a', status: 'available', accountGeneration: 'gen-1', observedAt: 2000, validUntil: 5000 }],
+  }, { nowMs: 2000 });
+  assertEqual([outerFailed.allUnavailable, outerFailed.candidates, outerFailed.verified, outerFailed.fallback],
+    [false, rows, [], rows]);
+
+  let nameError;
+  try {
+    config.validateExpertRole({ id: 'custom-blank', name: '   ', defaultGroup: 'experts' });
+  } catch (error) {
+    nameError = error;
+  }
+  assert(nameError !== undefined && String(nameError.message).includes('roleNameInvalid'),
+    'whitespace-only role name must be rejected on server to match client.js');
 });
 
 const failed = results.filter((r) => !r.ok);

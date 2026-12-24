@@ -221,14 +221,14 @@ DSH 原生 `subagent` 默认只允许子代理沿用父会话的路由；要让�
 | `protectRescueRole` | `true` | 始终保护 `rescue` 角色：即使角色自身未勾选保护，首派仍需显式放行，且永不自动重试 |
 | `preferHeterogeneousReview` | `true` | 审阅角色自动路由时，优先选择与执行侧 `provider:model` 不同的候选（至少两个合格且非受保护候选） |
 
-保护按三轴取最严——模型（该路由配置的档位受保护）、角色（`protected: true` 或受保护的 `rescue`）与请求档位（请求的强度在 `protectedEfforts` 中）。首派默认拒绝受保护目标；`watchdog` 自动改派永不放行任何受保护目标，也永不重试 `rescue`。
+保护按三轴取最严——模型（该路由配置的档位受保护）、角色（`protected: true` 或受保护的 `rescue`）与请求档位（请求的强度在 `protectedEfforts` 中）。首派默认拒绝受保护目标；`watchdog` 自动改派永不放行任何受保护目标，也永不重试 `rescue`。角色 `protected` 与 `protectRescueRole` 双开关均关闭时，`rescue` 只失去角色轴保护（模型或请求档位仍可使其受保护），但看护仍永不自动重试 `rescue`。派活日志把请求路由 `requestedModel` 与宿主回执观测到的 `observedModel` / `modelApplied`（提不到时为 `unknown`）分开记录，不用请求路由冒充实际应用模型。
 
 **`delegate_task` 新参数**：
 
-- `role`（可选）：按已配置角色派活。未知、模糊或畸形角色 ID 返回结构化 `CLARIFICATION_REQUIRED`（含可选项 `choices`、零激活），绝不静默退回普通派活。
+- `role`（可选）：按已配置角色派活。未知角色 ID 返回结构化 `CLARIFICATION_REQUIRED`；畸形/格式非法角色 ID 返回 `role_invalid`；角色表本身损坏返回 `roles_invalid`（均含可选项 `choices`、零激活），绝不静默退回普通派活。
 - `allow_protected`（可选布尔）：仅首派显式传 `true` 才放行受保护目标；点名受保护档位本身不是授权。`role` 与 `allow_protected` 在转发原生 `subagent` 前自动剥离，不会透传给宿主。
 
-**只读预检与快照漂移**：`previewDelegation` 与派发共用同一套角色解析、路由、配置校验与保护判定，只读返回结果且零激活。委派读取装载期的 `routingSnapshot`，并在派发前复算 `revision`；配置变化造成漂移时以 `snapshot_drifted` 零激活停止。若宿主提供可选只读 `routeAvailability` 服务，首派与改派会优先已确认可用的候选、仅跳过明确不可用的项；服务缺失、报错、过期或状态未知时 fail-open 保留原顺序，不新增候选或绕过授权。
+**只读预检与快照漂移**：`previewDelegation` 与派发共用同一套角色解析、路由、配置校验与保护判定，只读返回结果且零激活；它不信任调用方摘要，每次对快照字段复算 `revision`，不符以 `snapshot_invalid` 拒绝。委派读取装载期的 `routingSnapshot`，并在开始派发前与每次调用宿主前复算当前 `revision`；配置变化造成漂移时以 `snapshot_drifted` 零激活停止（不调用宿主）。若宿主提供可选只读 `routeAvailability` 服务，首派（含 boss 模式无角色时从 `executors` 组取首个可用行）与看护改派按分层避让：已核实可用（`verified`）优先于未确认/未知候选（`fallback`），两层皆空时才保留配置原顺序；服务缺失、报错、过期或状态未知时 fail-open 保留原顺序，不新增候选或绕过授权。
 
 ## 团队队形自检（0.3.0+，默认开启）
 
@@ -341,9 +341,9 @@ pwsh scripts/dsh-docker.ps1 verify  # 离线自检：确认插件能在真实 DS
 
 | 检查 | 结果 |
 |---|---|
-| fixture | **217** 条断言，`failed: 0` |
+| fixture | **228** 条断言，`failed: 0` |
 | Python 驱动 | **7** 个用例 `OK` |
-| 公共 profile 冒烟 | **15** 条断言，`failed: 0` |
+| 公共 profile 冒烟 | **21** 条断言，`failed: 0` |
 
 设置页与界面相关的隔离 Web 自动验证使用本地模拟模型，覆盖保存与重开、冲突草稿、目录恢复、亮暗主题和键盘操作；连接刷新后的自动恢复、断线与目录请求超时另用 DOM 层验证（jsdom + React 真实渲染 `client.js`，以桩服务代替宿主）覆盖；也检查了官方控制工具和用量看护。真实 Desktop 配置与付费模型的组合未由这些设置页检查验证。兼容性表另记一次经授权的 3 条消息真实模型抽验，仅观察队形自检可见性，不覆盖全部模型或长对话重判质量。队形自检是提示词，不保证模型逐字复述或每次都正确重判。
 
