@@ -40,6 +40,7 @@
 - [配置（选模型即授权）](#配置选模型即授权)
 - [用量提醒与自动换模型](#用量提醒与自动换模型)
 - [它怎么判断该谁干（0.2.0 起按路由）](#它怎么判断该谁干020-起按路由)
+- [专家角色与 5 档思考强度保护](#专家角色与-5-档思考强度保护)
 - [团队队形自检（0.3.0+，默认开启）](#团队队形自检030默认开启)
 - [与官方插件的边界](#与官方插件的边界)
 - [兼容性](#兼容性)
@@ -146,6 +147,8 @@ DSH 原生 `subagent` 默认只允许子代理沿用父会话的路由；要让�
 | `watchdog.warnTokens` | `100000` | 已报告的累计 token 阈值（正整数） |
 | `watchdog.graceMs` | `60000` | 成功发出收尾提醒后等待的时间，范围 `1000`–`600000` 毫秒 |
 | `watchdog.maxRetries` | `1` | 每笔任务最多自动改派 `0`–`2` 次 |
+| `expertRoles` | `'defaults'`（内置 9 个角色） | 专家角色列表 `{roles: [...]}`，每项 `{id, name, description?, defaultGroup?, provider?, model?, defaultEffort?, promptTemplate?, protected?, builtIn?}`。`provider`/`model` 留空表示不绑定模型，按 `defaultGroup`（`executors`/`experts`）取组内首个可用模型；写 `'defaults'` 哨兵恢复内置角色。详见「专家角色与 5 档思考强度保护」 |
+| `effortPolicy` | `{protectedEfforts: ['max'], protectRescueRole: true, preferHeterogeneousReview: true}` | 强度保护策略：受保护档位、始终保护 `rescue` 角色、审阅角色优先不同模型。详见「专家角色与 5 档思考强度保护」 |
 
 ## 用量提醒与自动换模型
 
@@ -175,8 +178,9 @@ DSH 原生 `subagent` 默认只允许子代理沿用父会话的路由；要让�
 - **子代**：硬边界——`delegate_task` / `subagent` / `subagent_fork` / `workflow` / `spawn_teammate`
   一律不可用，防止递归派活。
 - **`delegate_task`**：参数与原生 `subagent` 相同（`description`、`prompt`，以及可选的
-  `provider` / `model` / `reasoning_effort`；`provider` 与 `model` 必须**成对**传，只给一个会立即失败）。
-  调用未点名 `reasoning_effort` 时，用该模型在两组列表里配置的默认档位（未配置则由模型决定）。
+  `provider` / `model` / `reasoning_effort`；`provider` 与 `model` 必须**成对**传，只给一个会立即失败），
+  另有两个插件专属可选参数 `role` 与 `allow_protected`（见下节「专家角色与 5 档思考强度保护」）。
+  调用未点名 `reasoning_effort` 时，按下节的确定性优先级取档位。
   经 `ctx.tools.execute` 发起真正的原生调用，宿主的 allowlist / 预检 / 权限照旧生效。
   启动成功时原样返回 `{kind: 'activation', name}`。`name` 可用于查看或发信。结果由宿主在子任务结束后通知。
   子代理的 `name` 由插件按**模型 + 渠道**拼成（例如 `deepseek-v4-1-flash-opencode-go2`；点号、空格、括号都会归一成连字符），
@@ -200,6 +204,31 @@ DSH 原生 `subagent` 默认只允许子代理沿用父会话的路由；要让�
 ![旧版派活示意图：主脑先做团队队形自检（图中固定三行为旧格式），再派子代理执行并把结果汇总成表；截图中的模型名与侧栏已做处理](https://raw.githubusercontent.com/angel291592/dsh-submodel/main/assets/screenshot-demo.png)
 
 > 上图为旧版固定三行的派活示意；本包 1.3.1 起的可见自检格式以下文为准。
+
+## 专家角色与 5 档思考强度保护
+
+> 以下为未发布契约（`CHANGELOG.md` 的 `Unreleased`）：已通过离线门禁（L2），**尚未执行真实宿主设置页与实机会话验收（L3）**。
+
+**专家角色**：内置 9 个默认角色——`planner`、`researcher`、`implementer`、`frontend`、`backend`、`integrator`、`reviewer`、`verifier`、`rescue`。默认**不绑定任何具体模型**（`provider`/`model` 留空），自动按 `defaultGroup` 从对应模型组取首个可用模型。可在设置页自由新增、删除、编辑与上下排序，或一键恢复默认；恢复默认保存为 `'defaults'` 哨兵，不会把内置 9 条展开成用户数组。角色 ID 须匹配 `^[a-z][a-z0-9_-]{0,31}$`，内置 ID 保留；`provider`/`model` 须成对填写且只能绑定已配置的派活模型；附加指令 `promptTemplate` 最长 4000 字。
+
+**5 档思考强度**：`low` / `medium` / `high` / `xhigh` / `max`。实际档位按确定性优先级取第一个有效值：调用显式 `reasoning_effort` > 角色 `defaultEffort` > 所在模型组行的 `reasoningEffort` > 旧配置 `executor.reasoningEffort` > 模型自身默认。
+
+**强度保护（`effortPolicy`）**：
+
+| 字段 | 默认 | 作用 |
+|---|---|---|
+| `protectedEfforts` | `['max']` | 受保护档位；首派到这些档位需显式放行，自动改派永不使用 |
+| `protectRescueRole` | `true` | 始终保护 `rescue` 角色：即使角色自身未勾选保护，首派仍需显式放行，且永不自动重试 |
+| `preferHeterogeneousReview` | `true` | 审阅角色自动路由时，优先选择与执行侧 `provider:model` 不同的候选（至少两个合格且非受保护候选） |
+
+保护按三轴取最严——模型（该路由配置的档位受保护）、角色（`protected: true` 或受保护的 `rescue`）与请求档位（请求的强度在 `protectedEfforts` 中）。首派默认拒绝受保护目标；`watchdog` 自动改派永不放行任何受保护目标，也永不重试 `rescue`。
+
+**`delegate_task` 新参数**：
+
+- `role`（可选）：按已配置角色派活。未知、模糊或畸形角色 ID 返回结构化 `CLARIFICATION_REQUIRED`（含可选项 `choices`、零激活），绝不静默退回普通派活。
+- `allow_protected`（可选布尔）：仅首派显式传 `true` 才放行受保护目标；点名受保护档位本身不是授权。`role` 与 `allow_protected` 在转发原生 `subagent` 前自动剥离，不会透传给宿主。
+
+**只读预检与快照漂移**：`previewDelegation` 与派发共用同一套角色解析、路由、配置校验与保护判定，只读返回结果且零激活。委派读取装载期的 `routingSnapshot`，并在派发前复算 `revision`；配置变化造成漂移时以 `snapshot_drifted` 零激活停止。若宿主提供可选只读 `routeAvailability` 服务，首派与改派会优先已确认可用的候选、仅跳过明确不可用的项；服务缺失、报错、过期或状态未知时 fail-open 保留原顺序，不新增候选或绕过授权。
 
 ## 团队队形自检（0.3.0+，默认开启）
 
@@ -312,9 +341,9 @@ pwsh scripts/dsh-docker.ps1 verify  # 离线自检：确认插件能在真实 DS
 
 | 检查 | 结果 |
 |---|---|
-| fixture | **180** 条断言，`failed: 0` |
+| fixture | **217** 条断言，`failed: 0` |
 | Python 驱动 | **7** 个用例 `OK` |
-| 公共 profile 冒烟 | **10** 条断言，`failed: 0` |
+| 公共 profile 冒烟 | **15** 条断言，`failed: 0` |
 
 设置页与界面相关的隔离 Web 自动验证使用本地模拟模型，覆盖保存与重开、冲突草稿、目录恢复、亮暗主题和键盘操作；连接刷新后的自动恢复、断线与目录请求超时另用 DOM 层验证（jsdom + React 真实渲染 `client.js`，以桩服务代替宿主）覆盖；也检查了官方控制工具和用量看护。真实 Desktop 配置与付费模型的组合未由这些设置页检查验证。兼容性表另记一次经授权的 3 条消息真实模型抽验，仅观察队形自检可见性，不覆盖全部模型或长对话重判质量。队形自检是提示词，不保证模型逐字复述或每次都正确重判。
 

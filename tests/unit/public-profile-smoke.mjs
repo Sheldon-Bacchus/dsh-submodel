@@ -11,10 +11,14 @@
 import { pathToFileURL } from 'node:url';
 import { dirname as dirnamePath, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 
 const here = dirnamePath(fileURLToPath(import.meta.url));
 const libDir = process.argv[2] ?? resolvePath(here, '..', '..', 'lib');
 const entry = await import(pathToFileURL(resolvePath(libDir, 'index.js')).href);
+const packageRoot = resolvePath(here, '..', '..');
+const clientSource = readFileSync(resolvePath(packageRoot, 'client.js'), 'utf8');
+const configExports = await import(pathToFileURL(resolvePath(libDir, 'config.js')).href);
 
 const results = [];
 async function check(name, fn) {
@@ -321,6 +325,133 @@ await check('干净配置: 显式 teamFit.enabled=false → 只注册策略段�
     ['tool:model-routing'],
     '显式关闭后不得注册 tool:team-fit',
   );
+});
+
+// ── ⑨ AC-08 + G2：设置页静态契约（不启动宿主、不联网、不新增依赖） ─────────────
+/** Slice a {...} literal starting at `start`, honoring quotes so JS text inside strings does not confuse depth. */
+function sliceBraces(source, start) {
+  let depth = 0;
+  let quote = null;
+  let escape = false;
+  for (let i = start; i < source.length; i++) {
+    const ch = source[i];
+    if (quote !== null) {
+      if (escape) escape = false;
+      else if (ch === '\\') escape = true;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+    if (ch === '{') depth++;
+    else if (ch === '}') { depth--; if (depth === 0) return source.slice(start, i + 1); }
+  }
+  throw new Error('unbalanced braces in client.js');
+}
+/** Slice a [...] literal starting at `start` (nested brackets and string contents tolerated). */
+function sliceBrackets(source, start) {
+  let depth = 0;
+  let quote = null;
+  let escape = false;
+  for (let i = start; i < source.length; i++) {
+    const ch = source[i];
+    if (quote !== null) {
+      if (escape) escape = false;
+      else if (ch === '\\') escape = true;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+    if (ch === '[') depth++;
+    else if (ch === ']') { depth--; if (depth === 0) return source.slice(start, i + 1); }
+  }
+  throw new Error('unbalanced brackets in client.js');
+}
+function extractLiteral(marker, kind) {
+  const at = clientSource.indexOf(marker);
+  assert(at >= 0, `client.js must define ${marker.trim()}`);
+  const rest = clientSource.slice(at + marker.length);
+  const start = kind === 'array' ? rest.indexOf('[') : rest.indexOf('{');
+  assert(start >= 0, `${marker.trim()} must be a ${kind} literal`);
+  return kind === 'array' ? sliceBrackets(rest, start) : sliceBraces(rest, start);
+}
+const UI_EFFORT_TIERS = () => new Function(`return ${extractLiteral('const UI_EFFORT_TIERS = ', 'array')}`)();
+const UI_DEFAULT_EXPERT_ROLES = () => new Function(`return ${extractLiteral('const UI_DEFAULT_EXPERT_ROLES = ', 'array')}`)();
+
+await check('静态契约: EN/ZH 字典键集合完全对称且含 P3 全部新增键', () => {
+  const dictAt = clientSource.indexOf('const dictionaries = ');
+  assert(dictAt >= 0, 'client.js must define dictionaries');
+  const literal = sliceBraces(clientSource, clientSource.indexOf('{', dictAt));
+  const dictionaries = new Function(`return ${literal}`)();
+  assertEqual(Object.keys(dictionaries.en).sort(), Object.keys(dictionaries.zh).sort(), 'EN/ZH dictionary keys must match exactly');
+  const required = [
+    'expertRoles', 'expertRolesHelp', 'effortPolicy', 'protectedEfforts', 'protectedEffortsHelp',
+    'protectRescueRole', 'protectRescueRoleHelp', 'preferHeterogeneousReview', 'preferHeterogeneousReviewHelp',
+    'roleId', 'roleName', 'roleDescription', 'roleGroup', 'roleGroupExecutors', 'roleGroupExperts', 'roleDefaultEffort',
+    'rolePrompt', 'roleProtected', 'roleBuiltIn', 'roleCustom', 'roleBinding', 'roleNoBinding', 'roleBindingHelp',
+    'addRole', 'restoreDefaultRoles', 'restoreRolesConfirm', 'rolesEmpty',
+    'roleIdInvalid', 'roleIdReserved', 'roleIdDuplicate', 'roleNameRequired', 'roleNameTooLong',
+    'roleDescriptionTooLong', 'rolePromptTooLong', 'roleBindingPair', 'roleBindingUnavailable',
+    'protectedTag', 'effortUnsupported', 'effortLow', 'effortMedium', 'effortHigh', 'effortXhigh', 'effortMax',
+    'rolesOverview', 'protectionOverview', 'protectionNone', 'on', 'off', 'invalidRoles', 'invalidPolicy',
+    'allowProtectedLabel', 'allowProtectedHelp', 'protectedBlocked', 'retryProtected',
+  ];
+  for (const key of required) {
+    assert(typeof dictionaries.en[key] === 'string' && dictionaries.en[key].length > 0, `EN dictionary missing ${key}`);
+    assert(typeof dictionaries.zh[key] === 'string' && dictionaries.zh[key].length > 0, `ZH dictionary missing ${key}`);
+  }
+  return `${Object.keys(dictionaries.en).length} keys symmetric`;
+});
+
+await check('静态契约: UI_EFFORT_TIERS 与 lib/config.js EFFORT_TIERS 一致', () => {
+  assertEqual(UI_EFFORT_TIERS(), [...configExports.EFFORT_TIERS], 'client tiers must mirror EFFORT_TIERS');
+  assertEqual(UI_EFFORT_TIERS(), ['low', 'medium', 'high', 'xhigh', 'max'], 'tier order is fixed');
+  const policyAt = clientSource.indexOf('const UI_EFFORT_POLICY_DEFAULTS = ');
+  assert(policyAt >= 0, 'client.js must define UI_EFFORT_POLICY_DEFAULTS');
+  const policyLiteral = sliceBraces(clientSource, clientSource.indexOf('{', policyAt));
+  assertEqual(new Function(`return ${policyLiteral}`)(), JSON.parse(JSON.stringify(configExports.EFFORT_POLICY_DEFAULTS)), 'policy defaults must mirror lib/config.js');
+});
+
+await check('静态契约: UI_DEFAULT_EXPERT_ROLES 与 DEFAULT_EXPERT_ROLES 9 项一致且无私有模型名', () => {
+  const uiRoles = UI_DEFAULT_EXPERT_ROLES();
+  assertEqual(uiRoles, JSON.parse(JSON.stringify(configExports.DEFAULT_EXPERT_ROLES)), 'built-in roles must mirror lib/config.js');
+  assertEqual(uiRoles.length, 9, 'nine built-in roles');
+  assertEqual(uiRoles.map((role) => role.id), ['planner', 'researcher', 'implementer', 'frontend', 'backend', 'integrator', 'reviewer', 'verifier', 'rescue'], 'built-in role ids');
+  for (const role of uiRoles) {
+    assertEqual(role.provider, '', `${role.id} provider must stay empty`);
+    assertEqual(role.model, '', `${role.id} model must stay empty`);
+    assertEqual(role.builtIn, true, `${role.id} builtIn flag`);
+  }
+  assert(uiRoles.filter((role) => role.protected === true).length === 1, 'exactly rescue starts protected');
+});
+
+await check('静态契约: fields 含四字段、P3 UI 组件与焦点恢复逻辑存在', () => {
+  const match = /const fields = \[([^\]]*)\]/.exec(clientSource);
+  assert(match, 'client.js must define fields');
+  const names = match[1].split(',').map((item) => item.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
+  assertEqual(names, ['modelGroups', 'expertRoles', 'effortPolicy', 'watchdog'], 'save patch covers all four fields in order');
+  for (const needle of [
+    'function EffortPolicyFields', 'function ExpertRolesFields', 'function RoleAndEffortFields', 'function EffortTier',
+    'focusAfterRemoveRole', 'data-submodel-role-remove', 'data-submodel-role-add', 'data-submodel-role-edit',
+    'data-submodel-invalid', 'aria-disabled', 'protectedTag', 'effortUnsupported', 'protectedEfforts.includes',
+    "change('expertRoles', 'defaults')", 'restoreRolesConfirm', 'reviewOverlap', 'normalizeField', 'authorizationRows(',
+    'invalidRoles', 'invalidPolicy',
+  ]) {
+    assert(clientSource.includes(needle), `client.js must contain ${needle}`);
+  }
+  assert(/const known = catalog\.has\(keyOf\(row\)\)/.test(clientSource), 'tier support must come from catalog.has(keyOf(row))');
+  assert(/const efforts = entry\?\.efforts \?\? \[\]/.test(clientSource), 'tier labels come from the catalog effort names');
+  return `${names.length} fields wired`;
+});
+
+await check('静态契约: client.js 零额外运行时依赖，package.json 未新增依赖', () => {
+  const requires = [...clientSource.matchAll(/require\(([^)]*)\)/g)].map((item) => item[1].trim().replace(/^['"]|['"]$/g, ''));
+  assertEqual([...new Set(requires)], ['react'], 'client.js may only require react');
+  const pkg = JSON.parse(readFileSync(resolvePath(packageRoot, 'package.json'), 'utf8'));
+  assertEqual(Object.keys(pkg.dependencies ?? {}), [], 'no runtime dependencies allowed');
+  assertEqual(Object.keys(pkg.peerDependencies ?? {}), ['@deepseek-ai/schemastery'], 'peer dependencies unchanged');
+  assertEqual(Object.keys(pkg.devDependencies ?? {}), ['@deepseek-ai/schemastery'], 'dev dependencies unchanged');
+  const localeEn = JSON.parse(readFileSync(resolvePath(packageRoot, 'locale', 'en.json'), 'utf8'));
+  assertEqual(Object.keys(localeEn).sort(), ['meta'], 'locale stays metadata-only');
 });
 
 // ── 输出 ─────────────────────────────────────────────────────────────────────

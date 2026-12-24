@@ -3,6 +3,21 @@ window.__ModuleLoader__.load({
   factory(require) {
     const { createElement: element, useEffect, useId, useRef, useState, useSyncExternalStore } = require('react');
     const namespace = 'submodel.settings';
+    // Mirrors lib/config.js (kept in-file so client.js loads standalone); public-profile-smoke.mjs asserts the parity.
+    const UI_EFFORT_TIERS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
+    const UI_ROLE_ID_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/;
+    const UI_EFFORT_POLICY_DEFAULTS = Object.freeze({ protectedEfforts: Object.freeze(['max']), protectRescueRole: true, preferHeterogeneousReview: true });
+    const UI_DEFAULT_EXPERT_ROLES = Object.freeze([
+      Object.freeze({ id: 'planner', name: '规划者', description: '拆解任务、依赖关系与写入范围，产出可执行计划与验收标准。', defaultGroup: 'experts', provider: '', model: '', defaultEffort: 'xhigh', promptTemplate: '先确认范围与验收标准，再输出带依赖顺序的执行计划；标明并行/串行与写入边界，不要直接修改文件。', protected: false, builtIn: true }),
+      Object.freeze({ id: 'researcher', name: '研究者', description: '检索、核对与汇总证据，区分已核实事实与推断。', defaultGroup: 'executors', provider: '', model: '', defaultEffort: 'medium', promptTemplate: '只回报可核验的证据与来源；明确标注未验证项，不要把推断写成事实。', protected: false, builtIn: true }),
+      Object.freeze({ id: 'implementer', name: '实现者', description: '在声明边界内完成最小干净实现，并运行相关测试。', defaultGroup: 'executors', provider: '', model: '', defaultEffort: 'high', promptTemplate: '只修改任务声明范围内的文件；完成最小实现后运行相关测试，并回报真实命令输出。', protected: false, builtIn: true }),
+      Object.freeze({ id: 'frontend', name: '前端', description: '实现界面交互、可访问性与双语展示，并验证布局和焦点。', defaultGroup: 'executors', provider: '', model: '', defaultEffort: 'high', promptTemplate: '在给定 UI 范围内实现；关注键盘可达性、焦点、aria 与 EN/ZH 文案一致性，回报实际验证情况。', protected: false, builtIn: true }),
+      Object.freeze({ id: 'backend', name: '后端', description: '实现服务端逻辑、配置校验与持久化语义，覆盖失败路径。', defaultGroup: 'executors', provider: '', model: '', defaultEffort: 'high', promptTemplate: '保持接口与数据契约稳定；对失败路径做显式校验并补测试，回报未覆盖的边界。', protected: false, builtIn: true }),
+      Object.freeze({ id: 'integrator', name: '整合者', description: '整合多路结果、审阅最终差异并运行回归验收。', defaultGroup: 'experts', provider: '', model: '', defaultEffort: 'high', promptTemplate: '核对所有改动与约束，整合结果并运行相关回归；指出未覆盖风险，不掩盖测试失败。', protected: false, builtIn: true }),
+      Object.freeze({ id: 'reviewer', name: '审阅者', description: '独立审阅高风险变更，优先寻找缺陷、反例与安全风险。', defaultGroup: 'experts', provider: '', model: '', defaultEffort: 'high', promptTemplate: '按正确性、安全性、兼容性审阅变更；给出可定位的问题、反例与最小复现，区分阻塞项与建议。', protected: false, builtIn: true }),
+      Object.freeze({ id: 'verifier', name: '验证者', description: '独立复跑关键验证，核对声明与证据是否一致。', defaultGroup: 'executors', provider: '', model: '', defaultEffort: 'medium', promptTemplate: '复跑关键验证并核对声明与证据；逐项标注通过、失败、未运行，不得虚报已验证。', protected: false, builtIn: true }),
+      Object.freeze({ id: 'rescue', name: '兜底救援', description: '处理反复失败或已被证伪的高难问题，要求受保护首派且不自动重试。', defaultGroup: 'experts', provider: '', model: '', defaultEffort: 'xhigh', promptTemplate: '先说明已尝试方案为何失败，再给可验证的下一步；处理超出常规能力且需要更强推理的问题。', protected: true, builtIn: true }),
+    ]);
     const dictionaries = {
       en: {
         title: 'Delegation settings', loading: 'Loading settings…', unavailable: 'Settings are unavailable in this profile.',
@@ -58,6 +73,40 @@ window.__ModuleLoader__.load({
         tiers: 'Apply to', executorTier: 'Cost-effective models', expertTier: 'Expert models',
         warnTokens: 'Remind me at this usage (tokens)', graceSeconds: 'Wait after the reminder (seconds)', maxRetries: 'Maximum number of model switches',
         invalidWarn: 'Enter a whole number greater than 0.', invalidGrace: 'Enter a number of seconds from 1 to 600.', invalidRetries: 'Enter 0, 1 or 2.',
+        expertRoles: 'Expert roles', expertRolesHelp: 'Give delegated tasks a role with a default group, effort, and extra instructions.',
+        effortPolicy: 'Effort protections', protectedEfforts: 'Protected effort levels',
+        protectedEffortsHelp: 'First dispatch to these levels needs explicit release; automatic retries never use them.',
+        protectRescueRole: 'Always protect the rescue role',
+        protectRescueRoleHelp: "Even if the rescue role's own protection is off, first dispatch needs explicit release and it is never retried automatically.",
+        preferHeterogeneousReview: 'Prefer a different model for review roles',
+        preferHeterogeneousReviewHelp: 'When a review role is routed automatically, prefer a candidate with a different provider:model from the execution side. Requires at least two eligible non-protected candidates.',
+        roleId: 'Role ID', roleName: 'Role name', roleDescription: 'Role description', roleGroup: 'Default group',
+        roleGroupExecutors: 'Cost-effective models', roleGroupExperts: 'Expert models', roleDefaultEffort: 'Default effort',
+        rolePrompt: 'Extra role instructions', roleProtected: 'Protect this role', roleBuiltIn: 'Built-in', roleCustom: 'Custom',
+        roleBinding: 'Default model (optional)', roleNoBinding: "First model in the role's group",
+        roleBindingHelp: 'Only models in your configured delegation list can be bound.',
+        addRole: 'Add role', saveRole: 'Save role', edit: 'Edit', cancel: 'Cancel', confirmRestore: 'Restore defaults',
+        restoreDefaultRoles: 'Restore the 9 default roles',
+        restoreRolesConfirm: 'Restore the 9 default roles? Your custom roles and edits will be replaced.',
+        rolesEmpty: 'No expert roles. Add one or restore the defaults before naming a role.',
+        roleIdInvalid: 'Use 1–32 lowercase letters, digits, `_` or `-`, starting with a letter.',
+        roleIdReserved: 'This ID belongs to a built-in role. Restore defaults or choose another ID.',
+        roleIdDuplicate: 'Role IDs must be unique.', roleNameRequired: 'Enter a role name.',
+        roleNameTooLong: 'Role name must be 40 characters or fewer.', roleDescriptionTooLong: 'Description must be 240 characters or fewer.',
+        rolePromptTooLong: 'Extra role instructions must be 4000 characters or fewer.',
+        roleBindingPair: 'Choose both a provider and a model, or leave both empty.',
+        roleBindingUnavailable: 'Choose a model that is in your configured delegation list.',
+        roleBuiltInMismatch: 'Built-in flags must match built-in role IDs. Restore defaults or add the role again.',
+        roleGroupInvalid: 'Choose a valid default group.', roleEffortInvalid: 'Choose a valid default effort.',
+        protectedTag: 'Protected', effortUnsupported: 'Not supported', effortLow: 'Low', effortMedium: 'Medium',
+        effortHigh: 'High', effortXhigh: 'Extra high', effortMax: 'Max',
+        rolesOverview: '{count} roles, {protected} protected',
+        protectionOverview: 'Protected levels: {levels}; rescue protection {rescue}', protectionNone: 'No protected levels',
+        invalidRoles: 'Fix the highlighted role fields, then save.', invalidPolicy: 'Choose valid effort protection settings, then save.',
+        allowProtectedLabel: 'Allow this protected delegation',
+        allowProtectedHelp: 'Removes the protection block for one first dispatch only. Automatic retries remain disabled.',
+        protectedBlocked: 'Protected role or effort. Lower the effort, choose another role, or explicitly allow this protected delegation.',
+        retryProtected: 'This task is protected and will not be retried automatically.', on: 'On',
       },
       zh: {
         title: '派活设置', loading: '正在加载设置', unavailable: '当前配置环境没有可用的设置页。',
@@ -113,6 +162,40 @@ window.__ModuleLoader__.load({
         tiers: '应用于', executorTier: '性价比模型', expertTier: '专家模型',
         warnTokens: '用量达到多少时提醒（词元）', graceSeconds: '提醒后再等（秒）', maxRetries: '最多换几次模型',
         invalidWarn: '请输入大于 0 的整数。', invalidGrace: '请输入 1 到 600 之间的秒数。', invalidRetries: '请输入 0、1 或 2。',
+        expertRoles: '专家角色', expertRolesHelp: '为委派任务指定角色，包含默认分组、默认强度与附加指令。',
+        effortPolicy: '思考强度保护', protectedEfforts: '受保护强度档位',
+        protectedEffortsHelp: '首派到这些档位需要显式放行；自动改派永不使用。',
+        protectRescueRole: '始终保护 rescue 角色',
+        protectRescueRoleHelp: '即使 rescue 角色自身未勾选保护，首派仍需显式放行，且永不自动重试。',
+        preferHeterogeneousReview: '审阅角色优先使用不同模型',
+        preferHeterogeneousReviewHelp: '审阅角色自动路由时，优先选与执行侧不同的 provider:model 候选；至少需要两个合格且非受保护的候选。',
+        roleId: '角色 ID', roleName: '角色名称', roleDescription: '角色说明', roleGroup: '默认分组',
+        roleGroupExecutors: '性价比模型', roleGroupExperts: '专家模型', roleDefaultEffort: '默认强度',
+        rolePrompt: '角色附加指令', roleProtected: '保护此角色', roleBuiltIn: '内置', roleCustom: '自定义',
+        roleBinding: '默认模型（可选）', roleNoBinding: '使用该角色分组内的首个模型',
+        roleBindingHelp: '只能绑定已配置的派活模型。',
+        addRole: '新增角色', saveRole: '保存角色', edit: '编辑', cancel: '取消', confirmRestore: '恢复默认',
+        restoreDefaultRoles: '恢复默认 9 个角色',
+        restoreRolesConfirm: '恢复默认 9 个角色？自定义角色与修改将被替换。',
+        rolesEmpty: '尚未配置专家角色。新增角色或恢复默认前，`role` 点名会被拒绝。',
+        roleIdInvalid: 'ID 须以字母开头，仅含小写字母、数字、`_` 或 `-`，长度 1–32。',
+        roleIdReserved: '该 ID 属于内置角色；请恢复默认或换一个 ID。',
+        roleIdDuplicate: '角色 ID 不能重复。', roleNameRequired: '请填写角色名称。',
+        roleNameTooLong: '角色名称不超过 40 个字符。', roleDescriptionTooLong: '角色说明不超过 240 个字符。',
+        rolePromptTooLong: '角色附加指令不超过 4000 个字符。',
+        roleBindingPair: 'provider 与 model 必须同时选择或同时留空。',
+        roleBindingUnavailable: '请选择已配置派活列表中的模型。',
+        roleBuiltInMismatch: '内置标记必须与内置角色 ID 对应；请恢复默认或重新新增该角色。',
+        roleGroupInvalid: '请选择有效的默认分组。', roleEffortInvalid: '请选择有效的默认强度。',
+        protectedTag: '受保护', effortUnsupported: '不支持', effortLow: '低', effortMedium: '中',
+        effortHigh: '高', effortXhigh: '超高', effortMax: '最高',
+        rolesOverview: '{count} 个角色，{protected} 个受保护',
+        protectionOverview: '受保护档位：{levels}；rescue 保护：{rescue}', protectionNone: '无受保护档位',
+        invalidRoles: '请修正高亮的角色字段后再保存。', invalidPolicy: '请选择有效的思考强度保护设置后再保存。',
+        allowProtectedLabel: '允许本次受保护委派',
+        allowProtectedHelp: '仅对本次首派解除保护阻断；自动改派仍然禁用。',
+        protectedBlocked: '受保护的角色或强度。请降低档位、换角色，或显式允许本次受保护委派。',
+        retryProtected: '该任务受保护，不会自动重试。', on: '开启',
       },
     };
     const style = `
@@ -185,6 +268,13 @@ window.__ModuleLoader__.load({
       .submodel-settings input[type=number] {max-width:260px;font-variant-numeric:tabular-nums}
       .submodel-settings input[aria-invalid=true] {border-color:var(--dsw-alias-state-error-primary)}
       .submodel-field-error {font-size:12px;line-height:18px;color:var(--dsw-alias-state-error-primary)}
+      .submodel-settings textarea {box-sizing:border-box;width:100%;min-height:80px;padding:6px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-module-platform);color:inherit;font:inherit;font-size:14px;line-height:20px;resize:vertical;transition:border-color .15s ease-out}
+      .submodel-settings textarea:not(:disabled):hover {border-color:var(--dsw-alias-border-l3)}
+      .submodel-settings :is(textarea,input[readonly])[aria-invalid=true] {border-color:var(--dsw-alias-state-error-primary)}
+      .submodel-settings input[readonly] {opacity:.7}
+      .submodel-role-form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0;padding-top:4px}
+      .submodel-role-form .submodel-role-full {grid-column:1/-1}
+      .submodel-role-actions {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
       .submodel-settings :is(input[type=checkbox],input[type=radio]) {flex:none;width:16px;height:16px;margin:0;accent-color:var(--dsw-alias-brand-primary)}
       .submodel-settings :is(input,select,button):focus-visible {outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px}
       .submodel-settings button {box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:13px;font-weight:500;cursor:pointer;box-shadow:inset 0 0 0 1px var(--dsw-alias-border-l2);transition:background-color .15s ease-out,transform .1s ease-out}
@@ -226,14 +316,14 @@ window.__ModuleLoader__.load({
       @container (max-width:600px) {
         .submodel-overview dl {grid-template-columns:minmax(0,1fr);gap:2px}
         .submodel-overview dd {margin-bottom:8px}
-        .submodel-choice-fields,.submodel-mode-grid {grid-template-columns:minmax(0,1fr)}
+        .submodel-choice-fields,.submodel-mode-grid,.submodel-role-form {grid-template-columns:minmax(0,1fr)}
       }
       @media (prefers-reduced-motion:reduce) {
         .submodel-settings *,.submodel-settings *::before {transition:none !important}
         .submodel-settings button:not(:disabled):active {transform:none}
       }
     `;
-    const fields = ['modelGroups', 'watchdog'];
+    const fields = ['modelGroups', 'expertRoles', 'effortPolicy', 'watchdog'];
     const pair = ({ provider, model }) => ({ provider, model });
     const keyOf = (route) => JSON.stringify([route?.provider, route?.model]);
     const hasPair = (route) => Boolean(route?.provider && route?.model);
@@ -296,6 +386,78 @@ window.__ModuleLoader__.load({
     /** Directory label when the model is known; otherwise the saved route itself, so the user can tell which one it was. */
     const labelOf = (row, catalog) => catalog.get(keyOf(row))?.label ?? `${row.model} · ${row.provider}`;
 
+    const tierKey = tier => `effort${tier.charAt(0).toUpperCase()}${tier.slice(1)}`;
+    const clone = value => structuredClone(value);
+    /** Draft-facing policy shape; undefined when the saved value is unusable. Missing keys fall back to schema defaults. */
+    function normalizePolicy(value) {
+      if (value === undefined) return clone({ ...UI_EFFORT_POLICY_DEFAULTS, protectedEfforts: [...UI_EFFORT_POLICY_DEFAULTS.protectedEfforts] });
+      if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
+      const protectedEfforts = value.protectedEfforts === undefined ? [...UI_EFFORT_POLICY_DEFAULTS.protectedEfforts] : value.protectedEfforts;
+      const protectRescueRole = value.protectRescueRole === undefined ? true : value.protectRescueRole;
+      const preferHeterogeneousReview = value.preferHeterogeneousReview === undefined ? true : value.preferHeterogeneousReview;
+      if (!Array.isArray(protectedEfforts) || typeof protectRescueRole !== 'boolean' || typeof preferHeterogeneousReview !== 'boolean') return undefined;
+      if (new Set(protectedEfforts).size !== protectedEfforts.length || !protectedEfforts.every(tier => UI_EFFORT_TIERS.includes(tier))) return undefined;
+      return { protectedEfforts: UI_EFFORT_TIERS.filter(tier => protectedEfforts.includes(tier)), protectRescueRole, preferHeterogeneousReview };
+    }
+    const readSavedEffortPolicy = value => normalizePolicy(value) ?? clone({ ...UI_EFFORT_POLICY_DEFAULTS, protectedEfforts: [...UI_EFFORT_POLICY_DEFAULTS.protectedEfforts] });
+    /** `'defaults'` stays a sentinel: it must never be equated with, or converted into, the nine built-in entries. */
+    const readSavedExpertRoles = value => value === undefined || value === null || value === 'defaults' ? 'defaults' : value;
+    const rolesOf = value => {
+      const saved = readSavedExpertRoles(value);
+      return Array.isArray(saved?.roles) ? saved.roles : UI_DEFAULT_EXPERT_ROLES.map(role => ({ ...role }));
+    };
+    const normalizeField = (field, value) => field === 'effortPolicy' ? normalizePolicy(value) ?? value
+      : field === 'expertRoles' ? readSavedExpertRoles(value) : value;
+    const emptyRole = () => ({ id: '', name: '', description: '', defaultGroup: 'experts', provider: '', model: '', defaultEffort: '', promptTemplate: '', protected: false, builtIn: false });
+    const builtinRoleIds = new Set(UI_DEFAULT_EXPERT_ROLES.map(role => role.id));
+    /** Same checks as the schema, keyed by the dictionary message name for each field. */
+    function roleErrors(role, index, roles, configuredKeys) {
+      const errors = {};
+      const id = typeof role?.id === 'string' ? role.id : '';
+      if (!UI_ROLE_ID_PATTERN.test(id)) errors.id = 'roleIdInvalid';
+      else if (roles.some((other, position) => position !== index && other?.id === id)) errors.id = 'roleIdDuplicate';
+      else if (role.builtIn === true && !builtinRoleIds.has(id)) errors.id = 'roleBuiltInMismatch';
+      else if (role.builtIn !== true && builtinRoleIds.has(id)) errors.id = 'roleIdReserved';
+      const name = typeof role?.name === 'string' ? role.name : '';
+      if (name.trim() === '') errors.name = 'roleNameRequired';
+      else if (name.length > 40) errors.name = 'roleNameTooLong';
+      if (typeof role?.description === 'string' && role.description.length > 240) errors.description = 'roleDescriptionTooLong';
+      if (typeof role?.promptTemplate === 'string' && role.promptTemplate.length > 4000) errors.prompt = 'rolePromptTooLong';
+      const provider = role?.provider ?? '';
+      const model = role?.model ?? '';
+      if ((provider === '') !== (model === '')) errors.binding = 'roleBindingPair';
+      else if (provider !== '' && !configuredKeys.has(keyOf({ provider, model }))) errors.binding = 'roleBindingUnavailable';
+      if (!['executors', 'experts'].includes(role?.defaultGroup ?? 'experts')) errors.group = 'roleGroupInvalid';
+      if ((role?.defaultEffort ?? '') !== '' && !UI_EFFORT_TIERS.includes(role.defaultEffort)) errors.effort = 'roleEffortInvalid';
+      return errors;
+    }
+    /** D-02=A: role bindings are chosen only from configured models, so the group rows are the complete single-source grant set. */
+    const authorizationRows = settings => {
+      const groups = importedGroups(settings);
+      return unique([...groups.executors, ...groups.experts].filter(hasPair).map(pair));
+    };
+    function tierOptions(policy, known, efforts, value, translate) {
+      const protectedEfforts = policy?.protectedEfforts ?? [];
+      return UI_EFFORT_TIERS.map(tier => {
+        const option = known ? efforts.find(item => item.id === tier) : undefined;
+        const supported = !known || Boolean(option);
+        const saved = value === tier;
+        let label = option?.name ?? translate(tierKey(tier));
+        if (protectedEfforts.includes(tier)) label += ` · ${translate('protectedTag')}`;
+        if (!supported) label += saved ? ` · ${translate('previousEffort')}` : ` (${translate('effortUnsupported')})`;
+        return element('option', { key: tier, value: tier, disabled: !supported && !saved }, label);
+      });
+    }
+    /** All five tiers are always offered; support is only marked when the model directory actually knows the model. */
+    function EffortTier(props) {
+      const { id, label, value, policy, onChange, translate, ...rest } = props;
+      const current = value ?? '';
+      return element('select', { id, value: current, 'aria-label': label, ...rest,
+        onChange: event => { if (event.target.value !== current) onChange(event.target.value); } },
+        element('option', { value: '' }, translate('defaultEffort')),
+        ...tierOptions(policy, false, [], current, translate));
+    }
+
     /** Number fields that matter for the chosen mode, plus any invalid value that would otherwise block saving unseen. */
     function watchdogFields(value) {
       const shown = new Set(modeFields[value?.mode] ?? []);
@@ -351,22 +513,23 @@ window.__ModuleLoader__.load({
       };
     }
 
-    function RowEffort({ row, name, update, catalog, translate }) {
+    function RowEffort({ row, name, update, catalog, policy, translate }) {
       const id = useId();
       const known = catalog.has(keyOf(row));
-      const options = catalog.get(keyOf(row))?.efforts ?? [];
-      const effort = row.reasoningEffort;
+      const entry = known ? catalog.get(keyOf(row)) : undefined;
+      const efforts = entry?.efforts ?? [];
+      const value = row.reasoningEffort ?? '';
       return element('div', { className: 'submodel-field' }, element('label', { htmlFor: id }, translate('effort')),
-        element('select', { id, value: effort, 'aria-label': `${translate('effort')}: ${name}`,
-          onChange: event => update({ reasoningEffort: event.target.value }) },
+        element('select', { id, value, 'aria-label': `${translate('effort')}: ${name}`,
+          onChange: event => { if (event.target.value !== value) update({ reasoningEffort: event.target.value }); } },
           element('option', { value: '' }, translate('defaultEffort')),
-          // Only a model the directory knows can prove its saved effort is gone; until then show the saved value.
-          effort && !options.some(option => option.id === effort)
-            ? element('option', { value: effort, disabled: known }, known ? translate('previousEffort') : effort) : null,
-          ...options.map(option => element('option', { key: option.id, value: option.id }, option.name))));
+          ...tierOptions(policy, known, efforts, value, translate),
+          // A saved value outside the five tiers is kept visible; only a known model can prove it is gone.
+          value && !UI_EFFORT_TIERS.includes(value)
+            ? element('option', { value, disabled: Boolean(entry) }, entry ? translate('previousEffort') : value) : null));
     }
 
-    function OrderedModels({ group, rows, update, models, catalog, catalogStatus, allowed, grant, translate }) {
+    function OrderedModels({ group, rows, update, models, catalog, catalogStatus, allowed, grant, policy, translate }) {
       const title = translate(group);
       const executor = group === 'executors';
       const groupRef = useRef(null);
@@ -411,7 +574,7 @@ window.__ModuleLoader__.load({
               element('label', { className: 'submodel-field' }, element('span', null, translate('note')),
                 element('input', { type: 'text', value: row.note, maxLength: 120, placeholder: translate('noteExample'),
                   'aria-label': `${translate('note')}: ${name}`, onChange: event => updateRow({ note: event.target.value }) })),
-              element(RowEffort, { row, name, update: updateRow, catalog, translate })));
+              element(RowEffort, { row, name, update: updateRow, catalog, policy, translate })));
         })) : element('p', { className: 'submodel-empty', 'data-tone': executor ? 'warning' : undefined },
           translate(executor ? 'emptyExecutors' : 'emptyExperts')),
         element(PickModel, { label: translate(executor ? 'addExecutor' : 'addExpert'), placeholder, rows: available,
@@ -423,7 +586,7 @@ window.__ModuleLoader__.load({
           } }));
     }
 
-    function ModelFields({ settings, legacyLists, change, models, catalog, catalogStatus, reloadCatalog, allowed, grant, translate }) {
+    function ModelFields({ settings, legacyLists, change, models, catalog, catalogStatus, reloadCatalog, allowed, grant, policy, translate }) {
       const groups = importedGroups(settings);
       return element('section', { className: 'submodel-section', 'aria-label': translate('models') },
         element('div', { className: 'submodel-section-head' }, element('h4', null, translate('models')),
@@ -439,11 +602,11 @@ window.__ModuleLoader__.load({
             button(translate('retryCatalog'), reloadCatalog)) : null,
         legacyLists ? element('p', { className: 'submodel-callout', 'data-tone': 'warning' }, translate('legacyLists')) : null,
         ...['executors', 'experts'].map(group => element(OrderedModels, { key: group, group, rows: groups[group],
-          update: rows => change('modelGroups', { ...groups, [group]: rows }), models, catalog, catalogStatus, allowed, grant, translate })));
+          update: rows => change('modelGroups', { ...groups, [group]: rows }), models, catalog, catalogStatus, allowed, grant, policy, translate })));
     }
 
     /** The page's focal point: what the saved draft does right now, and what is still missing. */
-    function Overview({ groups, mode, issues, accessKnown, accessEnabled, changed, stale, numbersInvalid, catalogStatus, catalog, translate }) {
+    function Overview({ groups, mode, issues, accessKnown, accessEnabled, changed, stale, numbersInvalid, policy, roles, rolesInvalid, policyInvalid, catalogStatus, catalog, translate }) {
       const route = (key, rows, emptyKey, required) => element('div', { className: 'submodel-overview-row', key },
         element('dt', null, translate(key)),
         element('dd', rows.length ? null : { 'data-empty': required ? 'required' : 'optional' },
@@ -451,10 +614,14 @@ window.__ModuleLoader__.load({
           rows.length > 1 ? element('span', { className: 'submodel-overview-more' }, translate('backups', { count: rows.length - 1 })) : null));
       const notes = issues.map(issue => ({ ...issue, tone: issue.key === 'needExecutor' ? 'danger' : 'warning' }));
       if (numbersInvalid) notes.push({ key: 'fixNumbers', tone: 'danger' });
+      if (rolesInvalid) notes.push({ key: 'invalidRoles', tone: 'danger' });
+      if (policyInvalid) notes.push({ key: 'invalidPolicy', tone: 'danger' });
       if (stale) notes.push({ key: 'staleDraft', tone: 'warning' });
       if (!accessKnown && groups.executors.length + groups.experts.length > 0) notes.push({ key: 'authorization', tone: 'info' });
       // Claim readiness only after the model directory and the authorization have actually been checked.
       if (notes.length === 0 && accessKnown && catalogStatus === 'ready') notes.push({ key: changed ? 'readyDraft' : 'readySaved', tone: 'success' });
+      const protectedRoles = roles.filter(role => role.protected === true || (role.id === 'rescue' && policy.protectRescueRole)).length;
+      const levels = policy.protectedEfforts.length ? policy.protectedEfforts.map(tier => translate(tierKey(tier))).join(' / ') : translate('protectionNone');
       return element('section', { className: 'submodel-overview', 'aria-label': translate('overview') },
         element('h4', null, translate('overview')),
         element('dl', null,
@@ -462,11 +629,250 @@ window.__ModuleLoader__.load({
           route('hard', groups.experts, 'optionalNone', false),
           element('div', { className: 'submodel-overview-row', key: 'watchdog' },
             element('dt', null, translate('watchdog')),
-            element('dd', mode === 'off' ? { 'data-empty': 'optional' } : null, translate(modeLabels[mode] ?? 'off')))),
+            element('dd', mode === 'off' ? { 'data-empty': 'optional' } : null, translate(modeLabels[mode] ?? 'off'))),
+          element('div', { className: 'submodel-overview-row', key: 'expertRoles' },
+            element('dt', null, translate('expertRoles')),
+            element('dd', rolesInvalid ? { 'data-empty': 'required' } : roles.length ? null : { 'data-empty': 'optional' },
+              rolesInvalid ? translate('invalidRoles') : roles.length
+                ? translate('rolesOverview', { count: roles.length, protected: protectedRoles }) : translate('rolesEmpty'))),
+          element('div', { className: 'submodel-overview-row', key: 'effortPolicy' },
+            element('dt', null, translate('effortPolicy')),
+            element('dd', policyInvalid ? { 'data-empty': 'required' } : null,
+              policyInvalid ? translate('invalidPolicy') : translate('protectionOverview', { levels, rescue: translate(policy.protectRescueRole ? 'on' : 'off') }),
+              element('span', { className: 'submodel-overview-more' },
+                `${translate('preferHeterogeneousReview')}: ${translate(policy.preferHeterogeneousReview ? 'on' : 'off')}`)))),
         notes.length ? element('ul', { className: 'submodel-checks' },
           ...notes.map(note => element('li', { key: note.key, 'data-tone': note.tone },
             translate(note.key === 'needAccess' && accessEnabled === false ? 'needAccessOff' : note.key,
               note.count === undefined ? undefined : { count: note.count })))) : null);
+    }
+
+    function EffortPolicyFields({ policy, invalid, change, translate }) {
+      const id = useId();
+      const update = patch => change('effortPolicy', { ...policy, ...patch });
+      const toggleTier = (tier, checked) => update({ protectedEfforts: UI_EFFORT_TIERS.filter(item => item === tier ? checked : policy.protectedEfforts.includes(item)) });
+      const levels = policy.protectedEfforts.length ? policy.protectedEfforts.map(tier => translate(tierKey(tier))).join(' / ') : translate('protectionNone');
+      const summary = translate('protectionOverview', { levels, rescue: translate(policy.protectRescueRole ? 'on' : 'off') });
+      const invalidProps = invalid ? { 'aria-invalid': 'true', 'aria-describedby': `${id}-error` } : {};
+      return element('div', { className: 'submodel-group', 'data-submodel-policy': '' },
+        element('div', { className: 'submodel-group-head' }, element('h5', null, translate('effortPolicy')),
+          text('policy-help', translate('protectedEffortsHelp'))),
+        invalid ? element('p', { className: 'submodel-field-error', id: `${id}-error`, role: 'alert' }, translate('invalidPolicy')) : null,
+        element('fieldset', { 'aria-describedby': `${id}-efforts` },
+          element('legend', null, translate('protectedEfforts')),
+          element('div', { className: 'submodel-choices' }, ...UI_EFFORT_TIERS.map(tier => {
+            const checked = policy.protectedEfforts.includes(tier);
+            return element('label', { key: tier },
+              element('input', { type: 'checkbox', checked, ...invalidProps, onChange: event => toggleTier(tier, event.target.checked) }),
+              `${translate(tierKey(tier))}${checked ? ` · ${translate('protectedTag')}` : ''}`);
+          })),
+          element('p', { className: 'submodel-muted', id: `${id}-efforts` }, translate('protectedEffortsHelp'))),
+        element('fieldset', { 'aria-describedby': `${id}-rescue` },
+          element('div', { className: 'submodel-choices' },
+            element('label', null,
+              element('input', { type: 'checkbox', checked: policy.protectRescueRole, ...(invalid ? { 'aria-describedby': `${id}-error` } : {}),
+                onChange: event => update({ protectRescueRole: event.target.checked }) }),
+              translate('protectRescueRole'))),
+          element('p', { className: 'submodel-muted', id: `${id}-rescue` }, translate('protectRescueRoleHelp')),
+          element('p', { className: 'submodel-muted' }, translate('allowProtectedHelp'))),
+        element('fieldset', { 'aria-describedby': `${id}-hetero` },
+          element('div', { className: 'submodel-choices' },
+            element('label', null,
+              element('input', { type: 'checkbox', checked: policy.preferHeterogeneousReview, ...(invalid ? { 'aria-describedby': `${id}-error` } : {}),
+                onChange: event => update({ preferHeterogeneousReview: event.target.checked }) }),
+              translate('preferHeterogeneousReview'))),
+          element('p', { className: 'submodel-muted', id: `${id}-hetero` }, translate('preferHeterogeneousReviewHelp'))),
+        element('p', { className: 'submodel-muted', role: 'status' }, summary));
+    }
+
+    function ExpertRolesFields({ value, configuredModels, configuredKeys, catalog, policy, change, savedRevision, translate }) {
+      const scopeRef = useRef(null);
+      const formId = useId();
+      const roles = Array.isArray(value) ? value : rolesOf(value);
+      const [editing, setEditing] = useState(null);
+      const [form, setForm] = useState(null);
+      const [confirmRestore, setConfirmRestore] = useState(false);
+      // A reloaded or saved settings revision clears any half-open inline form so it cannot overwrite newer values.
+      useEffect(() => { setEditing(null); setForm(null); setConfirmRestore(false); }, [savedRevision]);
+      const errors = roles.map((role, index) => roleErrors(role, index, roles, configuredKeys));
+      const draftIndex = editing === 'new' ? roles.length : editing;
+      const draftList = form === null ? roles : editing === 'new' ? [...roles, form]
+        : roles.map((role, index) => index === editing ? form : role);
+      const draftErrors = form === null ? {} : roleErrors(form, draftIndex, draftList, configuredKeys);
+      const write = list => change('expertRoles', { roles: list });
+      const focusIn = selector => requestAnimationFrame(() => scopeRef.current?.querySelector(selector)?.focus());
+      const focusEdit = index => focusIn(`[data-submodel-role-edit="${index}"]`);
+      // Keyboard users keep their place: after a removal, focus the next row's remove button or the add button.
+      const focusAfterRemoveRole = (index) => requestAnimationFrame(() => {
+        const scope = scopeRef.current;
+        const removes = scope?.querySelectorAll('[data-submodel-role-remove]') ?? [];
+        (removes[Math.min(index, removes.length - 1)] ?? scope?.querySelector('[data-submodel-role-add]'))?.focus();
+      });
+      const startEdit = (index) => { setConfirmRestore(false); setEditing(index); setForm({ ...roles[index] }); };
+      const startAdd = () => { setConfirmRestore(false); setEditing('new'); setForm(emptyRole()); };
+      const cancelEdit = () => {
+        const index = editing;
+        setEditing(null);
+        setForm(null);
+        if (typeof index === 'number') focusEdit(index); else focusIn('[data-submodel-role-add]');
+      };
+      const patchForm = fields => setForm(current => ({ ...current, ...fields }));
+      const commitEdit = () => {
+        if (form === null) return;
+        if (Object.keys(draftErrors).length > 0) {
+          requestAnimationFrame(() => scopeRef.current?.querySelector('.submodel-role-form [aria-invalid="true"]')?.focus());
+          return;
+        }
+        const index = draftIndex;
+        // Saving an untouched inline form must not turn the 'defaults' sentinel into an explicit array.
+        if (editing !== 'new' && equal(form, roles[index])) {
+          setEditing(null);
+          setForm(null);
+          focusEdit(index);
+          return;
+        }
+        write(draftList);
+        setEditing(null);
+        setForm(null);
+        focusEdit(index);
+      };
+      const removeRole = (index) => {
+        write(roles.filter((_role, position) => position !== index));
+        if (editing === index) { setEditing(null); setForm(null); }
+        else if (typeof editing === 'number' && editing > index) setEditing(editing - 1);
+        focusAfterRemoveRole(index);
+      };
+      const moveRole = (index, by) => {
+        const target = index + by;
+        if (target < 0 || target >= roles.length) return;
+        write(reorder(roles, index, by));
+        if (editing === index) setEditing(target);
+        else if (editing === target) setEditing(index);
+        requestAnimationFrame(() => scopeRef.current?.querySelector(`[data-submodel-role-${by < 0 ? 'up' : 'down'}="${target}"]`)?.focus());
+      };
+      const confirmDefaults = () => {
+        change('expertRoles', 'defaults');
+        setConfirmRestore(false);
+        setEditing(null);
+        setForm(null);
+        focusIn('[data-submodel-role-restore]');
+      };
+      const bindingRows = (role) => {
+        const rows = configuredModels.map(model => ({ ...pair(model), label: labelOf(model, catalog) }));
+        // An already saved binding outside the configured list stays visible as a disabled error item.
+        if (hasPair(role) && !configuredKeys.has(keyOf(role))) rows.push({ provider: role.provider, model: role.model, label: `${role.provider}/${role.model}`, stale: true });
+        return rows;
+      };
+      const errorLine = (key, message) => message ? element('p', { className: 'submodel-field-error', id: `${formId}-${key}-error` }, translate(message)) : null;
+      const invalidProps = key => draftErrors[key] ? { 'aria-invalid': 'true', 'aria-describedby': `${formId}-${key}-error` } : {};
+      const groupLabel = group => translate(group === 'executors' ? 'roleGroupExecutors' : 'roleGroupExperts');
+      const bindingLabel = role => hasPair(role) ? (configuredKeys.has(keyOf(role)) ? labelOf(role, catalog) : `${role.provider}/${role.model}`) : translate('roleNoBinding');
+      const effortSummary = role => role.defaultEffort ? translate(tierKey(role.defaultEffort)) : translate('defaultEffort');
+      const roleForm = (isNew) => {
+        const options = bindingRows(form);
+        const bindingId = `${formId}-binding`;
+        return element('div', { className: 'submodel-role-form' },
+          element('label', { className: 'submodel-field' }, element('span', null, translate('roleId')),
+            element('input', { id: `${formId}-id`, type: 'text', value: form.id ?? '', readOnly: !isNew, maxLength: 32, ...invalidProps('id'),
+              onChange: event => patchForm({ id: event.target.value }) }),
+            errorLine('id', draftErrors.id)),
+          element('label', { className: 'submodel-field' }, element('span', null, translate('roleName')),
+            element('input', { id: `${formId}-name`, type: 'text', value: form.name ?? '', maxLength: 40, ...invalidProps('name'),
+              onChange: event => patchForm({ name: event.target.value }) }),
+            errorLine('name', draftErrors.name)),
+          element('label', { className: 'submodel-field' }, element('span', null, translate('roleGroup')),
+            element('select', { id: `${formId}-group`, value: form.defaultGroup ?? 'experts', ...invalidProps('group'),
+              onChange: event => patchForm({ defaultGroup: event.target.value }) },
+              element('option', { value: 'executors' }, groupLabel('executors')),
+              element('option', { value: 'experts' }, groupLabel('experts'))),
+            errorLine('group', draftErrors.group)),
+          element('label', { className: 'submodel-field' }, element('span', null, translate('roleBinding')),
+            element('select', { id: bindingId, value: hasPair(form) ? keyOf(form) : '',
+              ...invalidProps('binding'), 'aria-describedby': [draftErrors.binding ? `${bindingId}-error` : '', `${bindingId}-help`].filter(Boolean).join(' '),
+              onChange: event => {
+                if (event.target.value === '') { patchForm({ provider: '', model: '' }); return; }
+                const picked = options.find(row => keyOf(row) === event.target.value);
+                if (picked) patchForm({ provider: picked.provider, model: picked.model });
+              } },
+              element('option', { value: '' }, translate('roleNoBinding')),
+              ...options.map(row => element('option', { key: keyOf(row), value: keyOf(row), disabled: Boolean(row.stale) },
+                row.stale ? `${row.label} — ${translate('roleBindingUnavailable')}` : row.label))),
+            errorLine('binding', draftErrors.binding),
+            element('p', { className: 'submodel-muted', id: `${bindingId}-help` }, translate('roleBindingHelp'))),
+          element('label', { className: 'submodel-field' }, element('span', null, translate('roleDefaultEffort')),
+            element(EffortTier, { id: `${formId}-effort`, label: `${translate('roleDefaultEffort')}: ${form.name || form.id}`,
+              value: form.defaultEffort ?? '', policy, ...invalidProps('effort'), translate, onChange: next => patchForm({ defaultEffort: next }) }),
+            errorLine('effort', draftErrors.effort)),
+          element('label', { className: 'submodel-field submodel-role-full' }, element('span', null, translate('roleDescription')),
+            element('textarea', { id: `${formId}-description`, rows: 2, value: form.description ?? '', ...invalidProps('description'),
+              onChange: event => patchForm({ description: event.target.value }) }),
+            errorLine('description', draftErrors.description)),
+          element('label', { className: 'submodel-field submodel-role-full' }, element('span', null, translate('rolePrompt')),
+            element('textarea', { id: `${formId}-prompt`, rows: 3, value: form.promptTemplate ?? '', ...invalidProps('prompt'),
+              onChange: event => patchForm({ promptTemplate: event.target.value }) }),
+            errorLine('prompt', draftErrors.prompt)),
+          element('div', { className: 'submodel-choices submodel-role-full' },
+            element('label', null,
+              element('input', { type: 'checkbox', checked: form.protected === true, onChange: event => patchForm({ protected: event.target.checked }) }),
+              translate('roleProtected'))),
+          element('div', { className: 'submodel-role-actions submodel-role-full' },
+            button(translate('saveRole'), commitEdit, false),
+            button(translate('cancel'), cancelEdit, false)));
+      };
+      const roleRow = (role, index) => {
+        const rowError = Object.values(errors[index])[0];
+        const name = role.name || role.id || '';
+        const open = editing === index;
+        return element('li', { key: `${role.id || 'role'}-${index}`, className: 'submodel-choice', 'data-submodel-role': role.id || '' },
+          element('div', { className: 'submodel-choice-head' },
+            element('span', { className: 'submodel-rank', 'aria-hidden': 'true' }, String(index + 1)),
+            element('div', { className: 'submodel-choice-title' },
+              element('span', { className: 'submodel-model-name' }, name),
+              element('span', { className: 'submodel-muted' }, role.id),
+              element('span', { className: 'submodel-chip' }, translate(role.builtIn === true ? 'roleBuiltIn' : 'roleCustom')),
+              role.protected === true ? element('span', { className: 'submodel-chip', 'data-tone': 'warning' }, translate('protectedTag')) : null),
+            element('div', { className: 'submodel-row-actions' },
+              button(translate('edit'), () => { if (open) { setEditing(null); setForm(null); focusEdit(index); } else startEdit(index); },
+                undefined, `${translate('edit')}: ${name}`,
+                { ...(rowError ? { 'data-submodel-invalid': '' } : {}), 'data-submodel-role-edit': String(index) }),
+              // Boundary moves stay focusable (aria-disabled) so the focused arrow survives reaching an end.
+              button('↑', () => { if (index > 0) moveRole(index, -1); }, undefined, `${translate('up')}: ${name}`,
+                { className: 'submodel-icon-button', title: translate('up'), 'aria-disabled': index === 0 ? 'true' : undefined, 'data-submodel-role-up': String(index) }),
+              button('↓', () => { if (index < roles.length - 1) moveRole(index, 1); }, undefined, `${translate('down')}: ${name}`,
+                { className: 'submodel-icon-button', title: translate('down'), 'aria-disabled': index === roles.length - 1 ? 'true' : undefined, 'data-submodel-role-down': String(index) }),
+              button(translate('remove'), () => removeRole(index), undefined, `${translate('remove')}: ${name}`,
+                { className: 'submodel-quiet-button', 'data-submodel-role-remove': String(index) }))),
+          element('p', { className: 'submodel-muted' },
+            `${translate('roleGroup')}: ${groupLabel(role.defaultGroup ?? 'experts')} · ${translate('roleDefaultEffort')}: ${effortSummary(role)} · ${translate('roleBinding')}: ${bindingLabel(role)}`),
+          rowError && !open ? element('p', { className: 'submodel-field-error', 'data-submodel-invalid': '' }, translate(rowError)) : null,
+          open ? roleForm(false) : null);
+      };
+      return element('div', { ref: scopeRef, className: 'submodel-group', 'data-submodel-roles': '' },
+        element('div', { className: 'submodel-group-head' }, element('h5', null, translate('expertRoles')),
+          text('roles-help', translate('expertRolesHelp'))),
+        roles.length || editing === 'new'
+          ? element('ol', { className: 'submodel-list' }, ...roles.map(roleRow),
+            editing === 'new' ? element('li', { key: 'new-role', className: 'submodel-choice', 'data-submodel-role': 'new' },
+              element('div', { className: 'submodel-choice-head' },
+                element('span', { className: 'submodel-rank', 'aria-hidden': 'true' }, String(roles.length + 1)),
+                element('div', { className: 'submodel-choice-title' },
+                  element('span', { className: 'submodel-model-name' }, translate('roleCustom')))),
+              roleForm(true)) : null)
+          : element('p', { className: 'submodel-empty', 'data-tone': 'warning' }, translate('rolesEmpty')),
+        element('div', { className: 'submodel-role-actions' },
+          button(translate('addRole'), startAdd, false, undefined, { 'data-submodel-role-add': '' }),
+          confirmRestore
+            ? element('div', { className: 'submodel-callout', 'data-tone': 'warning', role: 'status' },
+              element('p', null, translate('restoreRolesConfirm')),
+              button(translate('confirmRestore'), confirmDefaults, false, undefined, { 'data-submodel-role-confirm': '' }),
+              button(translate('cancel'), () => { setConfirmRestore(false); focusIn('[data-submodel-role-restore]'); }, false))
+            : button(translate('restoreDefaultRoles'), () => setConfirmRestore(true), false, undefined, { 'data-submodel-role-restore': '' })));
+    }
+
+    function RoleAndEffortFields({ effortPolicy, policyInvalid, roles, rolesInvalid, configuredModels, configuredKeys, catalog, change, savedRevision, translate }) {
+      return element('section', { className: 'submodel-section', 'aria-label': `${translate('effortPolicy')} · ${translate('expertRoles')}` },
+        element(EffortPolicyFields, { policy: effortPolicy, invalid: policyInvalid, change, translate }),
+        element(ExpertRolesFields, { value: roles, configuredModels, configuredKeys, catalog, policy: effortPolicy, change, savedRevision, translate }));
     }
 
     function NumberField({ title, field, value, minimum, maximum, step = 1, help, error, onChange }) {
@@ -625,8 +1031,7 @@ window.__ModuleLoader__.load({
           const signature = `${saved.revision}:${authorization.revision}`;
           if (grantedSignature.current === signature) return;
           grantedSignature.current = signature;
-          const groups = importedGroups(saved.value);
-          void grant([...groups.executors, ...groups.experts]).then(granted => {
+          void grant(authorizationRows(saved.value)).then(granted => {
             if (granted === false && active.current) setFeedback('grantFailed');
           });
         }, [saved, authorization]);
@@ -660,10 +1065,18 @@ window.__ModuleLoader__.load({
               else if (!equal(savedGroups[group], previous[group]) && !equal(savedGroups[group], draftGroups[group])) overlap = true;
             }
             changes.modelGroups = draftGroups;
+            if (equal(draftGroups, current.value.modelGroups)) delete changes.modelGroups;
           }
-          for (const field of fields) {
-            if (equal(changes[field], current.value[field])) delete changes[field];
-            else if (field === 'watchdog' && changes.watchdog && !equal(draft.source.watchdog, current.value.watchdog)) overlap = true;
+          // Whole-value three-way for policy, roles and watchdog. expertRoles compares raw values so the
+          // 'defaults' sentinel is never treated as the same thing as a stored array of the nine roles.
+          for (const field of ['watchdog', 'effortPolicy', 'expertRoles']) {
+            if (!Object.hasOwn(changes, field)) continue;
+            const remote = current.value[field];
+            const local = changes[field];
+            if (equal(local, draft.source[field])) { delete changes[field]; continue; }
+            if (equal(local, remote)) { delete changes[field]; continue; }
+            // Remote untouched since this draft's base: keep the local edit. Both sides changed: keep local and warn.
+            if (!equal(normalizeField(field, draft.source[field]), normalizeField(field, remote))) overlap = true;
           }
           const changed = Object.keys(changes).length > 0;
           setDraft(changed ? { ...draft, changes, source: current.value, revision: current.revision, epoch } : null);
@@ -688,6 +1101,14 @@ window.__ModuleLoader__.load({
               patch.watchdog[field] = Number(raw);
             }
           }
+          const policyBad = normalizePolicy(settings.effortPolicy) === undefined;
+          const rolesBad = roles.some((role, index) => Object.keys(roleErrors(role, index, roles, configuredKeys)).length > 0);
+          if (policyBad || rolesBad) {
+            setFeedback(policyBad && rolesBad ? 'invalid' : policyBad ? 'invalidPolicy' : 'invalidRoles');
+            event.currentTarget.querySelector('[aria-invalid="true"], [data-submodel-invalid]')?.focus();
+            return;
+          }
+          if (Object.hasOwn(patch, 'effortPolicy')) patch.effortPolicy = normalizePolicy(patch.effortPolicy) ?? patch.effortPolicy;
           const operations = fields.filter(field => Object.hasOwn(patch, field))
             .map(field => ({ op: 'set', path: [field], value: patch[field] }));
           const currentConnection = () => active.current;
@@ -698,13 +1119,12 @@ window.__ModuleLoader__.load({
             const success = await form.mutate(operations, draft.revision);
             if (!currentConnection()) return;
             const after = snapshotSource.read();
-            if (success && isReady(after) && operations.every(op => equal(after.value[op.path[0]], op.value))) {
+            if (success && isReady(after) && operations.every(op => equal(normalizeField(op.path[0], after.value[op.path[0]]), normalizeField(op.path[0], op.value)))) {
               setDraft(null);
               setFeedback('saved');
               // The saved set is what the next delegation actually uses, so allow all of it too;
               // this also repairs a save made before automatic authorization existed.
-              const savedGroups = importedGroups(after.value);
-              void grant([...savedGroups.executors, ...savedGroups.experts]).then(granted => {
+              void grant(authorizationRows(after.value)).then(granted => {
                 if (granted === false && active.current) setFeedback('grantFailed');
               });
             } else if (after.revision !== draft.revision) setFeedback('conflict');
@@ -726,6 +1146,12 @@ window.__ModuleLoader__.load({
         const banner = ready ? problem || (isStale && canEdit ? staleKind : '') : '';
         const availableModels = ['loading', 'error', 'offline'].includes(catalogState.status) ? [] : models;
         const groups = importedGroups(settings);
+        const effortPolicy = readSavedEffortPolicy(settings.effortPolicy);
+        const policyInvalid = normalizePolicy(settings.effortPolicy) === undefined;
+        const roles = rolesOf(settings.expertRoles);
+        const configuredModels = unique([...groups.executors, ...groups.experts].filter(hasPair).map(pair));
+        const configuredKeys = new Set(configuredModels.map(keyOf));
+        const rolesInvalid = roles.some((role, index) => Object.keys(roleErrors(role, index, roles, configuredKeys)).length > 0);
         const numbersInvalid = Boolean(settings.watchdog)
           && Object.keys(watchdogLimits).some(field => invalidNumber(field, settings.watchdog[field]));
         const feedbackLine = element('p', { className: 'submodel-feedback', role: banner ? undefined : 'status',
@@ -745,12 +1171,16 @@ window.__ModuleLoader__.load({
             bannerLine,
             element('fieldset', { disabled: !canEdit || saving, className: 'submodel-models', 'data-locked': canEdit ? undefined : '' },
               element(Overview, { groups, mode: settings.watchdog?.mode ?? 'off', changed, stale: isStale, numbersInvalid,
+                policy: effortPolicy, roles, rolesInvalid, policyInvalid,
                 catalogStatus: catalogState.status, catalog, translate, accessKnown: allowed !== undefined,
                 accessEnabled: isReady(authorization) ? authorization.value.enabled === true : undefined,
                 issues: readinessOf({ groups, catalog, catalogStatus: catalogState.status, allowed }) }),
               element(ModelFields, { settings, legacyLists: !saved.value.modelGroups?.executors &&
                 (saved.value.fallbacks?.length > 0 || saved.value.watchdog?.mode === 'retry'),
-                change: edit, models: availableModels, catalog, catalogStatus: catalogState.status, reloadCatalog, allowed, grant, translate }),
+                change: edit, models: availableModels, catalog, catalogStatus: catalogState.status, reloadCatalog, allowed, grant,
+                policy: effortPolicy, translate }),
+              element(RoleAndEffortFields, { effortPolicy, policyInvalid, roles, rolesInvalid, configuredModels, configuredKeys, catalog,
+                change: edit, savedRevision: saved.revision, translate }),
               element(MonitoringFields, { value: settings.watchdog, grouped: Boolean(settings.modelGroups?.executors), change: edit, translate })),
             element('div', { className: 'submodel-savebar',
               'data-pinned': changed || saving || isStale || banner !== '' || feedback !== '' ? '' : undefined },

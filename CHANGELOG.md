@@ -2,6 +2,36 @@
 
 本包是作者自建路由插件策略层的公版化产物；公开名定为 `dsh-submodel`。
 
+## Unreleased
+
+**专家角色与 5 档思考强度保护（Phase 1–4 已实现，L2 离线验证通过；未执行 L3 真实宿主 UI / 实机会话验收）。** 不修改 `package.json` 版本号。
+
+### 新增契约
+
+- **专家角色（`expertRoles`，默认 `'defaults'`）**：内置 9 个默认角色——`planner`、`researcher`、`implementer`、`frontend`、`backend`、`integrator`、`reviewer`、`verifier`、`rescue`，默认不绑定具体模型（`provider`/`model` 为空），按 `defaultGroup` 取组内可用模型。支持新增、删除、编辑、排序与恢复默认；恢复默认保存 `'defaults'` 哨兵，不与内置 9 条数组混同。角色 ID 校验 `^[a-z][a-z0-9_-]{0,31}$`、内置 ID 保留、绑定须成对且仅限已配置派活模型。
+- **5 档思考强度**：`low` / `medium` / `high` / `xhigh` / `max`。确定性优先级：显式 `reasoning_effort` > 角色 `defaultEffort` > 模型组行 `reasoningEffort` > legacy `executor.reasoningEffort` > 模型默认；`default` / `(default)` 等填空标记按未点名处理。
+- **`effortPolicy`**：`protectedEfforts`（默认 `['max']`）、`protectRescueRole`（默认 `true`）、`preferHeterogeneousReview`（默认 `true`，审阅角色自动路由时优先与执行侧不同的 `provider:model` 候选，需至少两个合格非受保护候选）。保护按模型配置档位 / 角色 / 请求档位三轴取最严；`watchdog` 自动改派永不放行受保护目标、永不重试 `rescue`。
+- **`delegate_task` 新参数**：可选 `role`（未知/模糊/畸形角色 ID 返回结构化 `CLARIFICATION_REQUIRED`，含 `choices`、零激活，不静默降级）与 `allow_protected`（仅严格布尔 `true` 放行受保护首派；点名受保护档位本身不算授权）。转发原生 `subagent` 前自动剥离两者。
+- **只读预检、漂移校验与可选可用性**：导出只读 `previewDelegation`（与派发共用判定，零激活）；装载期计算 `routingSnapshot.revision` 并在派发/改派前复算，漂移以 `snapshot_drifted` 零激活停止；宿主可选只读 `routeAvailability` 提示时首派与改派优先 `verified` 可用候选、仅跳过明确不可用项，缺失/报错/过期/未知时 fail-open 保留原顺序。
+- **设置页**：新增「思考强度保护」与「专家角色」区（5 档选择器、受保护档位、角色增删改排序与恢复默认、概览），中英文案对称；无新增依赖、无私有限定模型名。
+
+### 为什么
+
+角色描述「谁适合做」，强度保护约束「高成本档位 / 高难角色何时必须显式放行」。默认角色不绑定模型，旧配置无需迁移；首派、看护改派与「失败后换下一位」共用同一套三轴最严保护与 fail-open 可用性规则，避免绕过首派门禁。
+
+### 验证（L2，离线实测 2026-12-24）
+
+- `node tests/unit/flash-routing-fixture.mjs ./lib` → `total: 217, failed: 0`，退出码 0
+- `node tests/unit/public-profile-smoke.mjs` → `total: 15, failed: 0`，退出码 0
+- `python -m unittest discover -s tests/unit -v` → `Ran 7 tests ... OK`，退出码 0
+- `package.json` 版本与依赖未变；公开文件检查无私有 provider/模型名与本机路径。
+
+### 未验证（L3）
+
+- 真实宿主设置页中的角色/保护交互、键盘焦点与双语显示。
+- 真实 `delegate_task` 首派 `role` / `allow_protected`、保护拒绝与放行、看护真实改派不升档、`rescue` 不重试。
+- 真实宿主/真实对话下的 `routeAvailability`、档位被拒透传与 `snapshot_drifted` 实际表现；L3 清单见 `docs/plans/submodel-roles-5-tier-efforts/checklists/l3.md`（未勾选）。
+
 ## 1.3.1（2026-12-19）
 
 **修复 1.3.0 更新后团队队形自检在用户侧几乎“消失”的回归。** 现在每次新的实际任务都会在动手前先给一行可见的「队形自检：…」，同时保留 1.3.0 的按事实重判、不按轮次重复检查。

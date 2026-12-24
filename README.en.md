@@ -40,6 +40,7 @@ One-line install: `dsh plugin --profile <your-profile> add dsh-submodel`
 - [Configuration (selecting a model authorizes it)](#configuration-selecting-a-model-authorizes-it)
 - [Usage reminders and automatic switching](#usage-reminders-and-automatic-switching)
 - [How it decides who does what (route-based since 0.2.0)](#how-it-decides-who-does-what-route-based-since-020)
+- [Expert roles and 5-tier effort protection](#expert-roles-and-5-tier-effort-protection)
 - [Team formation self-check (0.3.0+, on by default)](#team-formation-self-check-030-on-by-default)
 - [Relationship to the official plugins](#relationship-to-the-official-plugins)
 - [Compatibility](#compatibility)
@@ -152,6 +153,8 @@ Full field reference:
 | `watchdog.warnTokens` | `100000` | Threshold for cumulative reported token usage (a positive integer) |
 | `watchdog.graceMs` | `60000` | `1000`–`600000` milliseconds after the finish-up reminder is delivered |
 | `watchdog.maxRetries` | `1` | Maximum number of automatic retries per task, `0`–`2` |
+| `expertRoles` | `'defaults'` (nine built-in roles) | Role list `{roles: [...]}`; each entry is `{id, name, description?, defaultGroup?, provider?, model?, defaultEffort?, promptTemplate?, protected?, builtIn?}`. An empty `provider`/`model` leaves the role unbound and uses the first available model in `defaultGroup` (`executors`/`experts`). Set the `'defaults'` sentinel to restore the built-in roles. See “Expert roles and 5-tier effort protection” below |
+| `effortPolicy` | `{protectedEfforts: ['max'], protectRescueRole: true, preferHeterogeneousReview: true}` | Effort protection policy: protected tiers, always-protected `rescue` role, and different-model preference for review roles. See “Expert roles and 5-tier effort protection” below |
 
 ## Usage reminders and automatic switching
 
@@ -192,8 +195,8 @@ Built-in behaviour:
   are unavailable to a child, preventing recursive delegation.
 - **`delegate_task`**: same parameters as the native `subagent` (`description`, `prompt`, and optional
   `provider` / `model` / `reasoning_effort`; `provider` and `model` must be supplied **together** — one alone
-  fails immediately). When a call names no reasoning effort, the model's configured default from the two
-  groups applies; unset leaves it to the model. It goes through `ctx.tools.execute` and raises a real native call, so the host's
+  fails immediately), plus two plugin-specific optional parameters, `role` and `allow_protected` (see “Expert roles and 5-tier effort protection” below).
+  When a call names no reasoning effort, the deterministic priority in the next section applies. It goes through `ctx.tools.execute` and raises a real native call, so the host's
   allowlist, preflight, and permissions still apply. On success it returns the native receipt `{kind: 'activation', name}`.
   Use the name to look up or message the subagent. The runtime delivers a separate completion notice.
   The child's `name` is composed by the plugin from **model + channel** (for example
@@ -220,6 +223,31 @@ Two typical calls:
 ![Older delegation example: the main model runs the team formation self-check (the three fixed lines shown are the legacy format), delegates the work, and folds the subagent's findings into a table; model names and the sidebar are masked](https://raw.githubusercontent.com/angel291592/dsh-submodel/main/assets/screenshot-demo.png)
 
 > The image above illustrates the legacy three-line format; the visible self-check format since 1.3.1 is defined below.
+
+## Expert roles and 5-tier effort protection
+
+> This is an unreleased contract (`Unreleased` in `CHANGELOG.md`): offline gates pass (L2), but **the real host settings page and live conversation acceptance (L3) have not been executed**.
+
+**Expert roles**: nine built-in defaults — `planner`, `researcher`, `implementer`, `frontend`, `backend`, `integrator`, `reviewer`, `verifier`, `rescue`. They bind **no concrete model** by default (`provider`/`model` empty) and pick the first available model from their `defaultGroup`. Add, delete, edit and reorder roles freely in settings, or restore the defaults; restoring saves the `'defaults'` sentinel instead of expanding the nine built-ins into a user array. Role ids must match `^[a-z][a-z0-9_-]{0,31}$`, built-in ids are reserved, `provider`/`model` must be supplied as a pair and may only bind models configured for delegation, and `promptTemplate` may hold at most 4000 characters.
+
+**Five effort tiers**: `low` / `medium` / `high` / `xhigh` / `max`. The applied tier follows a deterministic priority, taking the first valid value: explicit `reasoning_effort` in the call > role `defaultEffort` > the model row's `reasoningEffort` > the legacy `executor.reasoningEffort` > the model's own default.
+
+**Effort protection (`effortPolicy`)**:
+
+| Field | Default | Effect |
+|---|---|---|
+| `protectedEfforts` | `['max']` | Protected tiers; a first dispatch to them needs an explicit release, and automatic retries never use them |
+| `protectRescueRole` | `true` | Always protect the `rescue` role: even if the role itself is not marked protected, a first dispatch needs an explicit release and it is never retried automatically |
+| `preferHeterogeneousReview` | `true` | When a review role is routed automatically, prefer a candidate with a different `provider:model` from the execution side (needs at least two eligible non-protected candidates) |
+
+Protection takes the strictest of three axes — model (the route's configured tier is protected), role (`protected: true`, or a protected `rescue`), and requested tier (the requested effort is in `protectedEfforts`). A first dispatch to a protected target is refused by default; `watchdog` automatic re-dispatch never releases a protected target and never retries `rescue`.
+
+**New `delegate_task` parameters**:
+
+- `role` (optional): delegate as a configured role. An unknown, ambiguous or malformed role id returns a structured `CLARIFICATION_REQUIRED` (with `choices`, zero activation) and never silently falls back to a plain delegation.
+- `allow_protected` (optional boolean): only an explicit `true` on the first dispatch releases a protected target; naming a protected tier is not authorization by itself. `role` and `allow_protected` are stripped before forwarding to the native `subagent`.
+
+**Read-only preview and snapshot drift**: `previewDelegation` shares the same role resolution, routing, configuration checks and protection decision as dispatch, and returns the result read-only with zero activation. Delegation reads the load-time `routingSnapshot` and recomputes `revision` before dispatch; if configuration changes cause drift, it stops with `snapshot_drifted` and zero activation. When the host provides the optional read-only `routeAvailability` service, first dispatch and re-dispatch prefer confirmed-available candidates and skip only explicitly unavailable ones; a missing, failing, stale or unknown service fails open to the original order without adding candidates or bypassing authorization.
 
 ## Team formation self-check (0.3.0+, on by default)
 
@@ -335,9 +363,9 @@ Current verification counts (CI runs the same commands on every push / PR, see `
 
 | Check | Result |
 |---|---|
-| fixture | **180** assertions, `failed: 0` |
+| fixture | **217** assertions, `failed: 0` |
 | Python driver | **7** test cases, `OK` |
-| Public-profile smoke | **10** assertions, `failed: 0` |
+| Public-profile smoke | **15** assertions, `failed: 0` |
 
 Isolated Web automated checks for the settings page and UI used local synthetic models. They covered save and reopen, conflicting drafts, model-list recovery, light and dark themes, keyboard interaction, native control tools, and usage monitoring. Connection refreshes without a page reload, offline states and a stalled model-list request were covered separately by a DOM-level check (jsdom + React rendering the real `client.js` against stubbed host services). These settings-page checks did not exercise a personal Desktop profile or paid models. The compatibility table separately records an authorized three-message real-model smoke that only observed the visibility of the team-formation self-check; it does not cover every model or re-evaluation quality in long conversations. The team-formation prompt is guidance, not a guarantee that a model repeats it verbatim or makes the right judgement every time.
 

@@ -13,5 +13,10 @@
 - **日常任务降本 · Lower-cost routine work**：测试、检索和资料整理可交给性价比模型；复杂判断和终稿由主模型把关，必要时请专家协助。实际省多少取决于用量、单价和套餐。
 
   Send tests, searches, and source organization to cost-effective models. Keep complex decisions and final drafts with the main model, with expert help when needed. Savings depend on usage, pricing, and plans.
+- **专家角色与强度保护 · Expert roles and effort protection**：内置 9 个默认角色（规划、研究、实现、前端、后端、整合、审阅、验证、兜底救援），默认不绑定具体模型，可在设置页自由增删、编辑、排序或恢复默认，派活时用 `role` 点名。5 档思考强度 `low` / `medium` / `high` / `xhigh` / `max` 按「显式 > 角色默认 > 模型行默认 > 旧执行器档位 > 模型默认」取档；受保护档位、受保护角色与 `rescue` 的自动改派永不使用，首派需显式 `allow_protected: true` 放行。
+
+  Nine built-in default roles (planner, researcher, implementer, frontend, backend, integrator, reviewer, verifier, rescue) bind no model by default; add, edit, reorder or restore them in settings and name one with `role` when delegating. Five effort tiers `low` / `medium` / `high` / `xhigh` / `max` resolve as explicit > role default > model-row default > legacy executor effort > model default. Protected tiers, protected roles and `rescue` are never used for automatic re-dispatch and need an explicit `allow_protected: true` on first dispatch.
+
+  *以上为未发布契约：已通过离线门禁（L2），真实宿主设置页与实机会话验收（L3）尚未执行。 This is an unreleased contract: offline gates pass (L2); the real host settings page and live conversation acceptance (L3) have not been executed.*
 
 项目主页、安装说明与更新日志 · Project home, install guide and changelog: [github.com/angel291592/dsh-submodel](https://github.com/angel291592/dsh-submodel)
