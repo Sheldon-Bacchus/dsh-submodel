@@ -22,7 +22,7 @@
 ### 验证（L2，离线实测 2026-12-24）
 
 - `node tests/unit/flash-routing-fixture.mjs ./lib` → `total: 235, failed: 0`，退出码 0
-- `node tests/unit/public-profile-smoke.mjs` → `total: 21, failed: 0`，退出码 0
+- `node tests/unit/public-profile-smoke.mjs` → `total: 22, failed: 0`，退出码 0
 - `python -m unittest discover -s tests/unit -v` → `Ran 7 tests ... OK`，退出码 0
 - `package.json` 版本与依赖未变；公开文件检查无私有 provider/模型名与本机路径。
 

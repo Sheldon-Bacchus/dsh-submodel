@@ -365,7 +365,7 @@ Current verification counts (CI runs the same commands on every push / PR, see `
 |---|---|
 | fixture | **235** assertions, `failed: 0` |
 | Python driver | **7** test cases, `OK` |
-| Public-profile smoke | **21** assertions, `failed: 0` |
+| Public-profile smoke | **22** assertions, `failed: 0` |
 
 Isolated Web automated checks for the settings page and UI used local synthetic models. They covered save and reopen, conflicting drafts, model-list recovery, light and dark themes, keyboard interaction, native control tools, and usage monitoring. Connection refreshes without a page reload, offline states and a stalled model-list request were covered separately by a DOM-level check (jsdom + React rendering the real `client.js` against stubbed host services). These settings-page checks did not exercise a personal Desktop profile or paid models. The compatibility table separately records an authorized three-message real-model smoke that only observed the visibility of the team-formation self-check; it does not cover every model or re-evaluation quality in long conversations. The team-formation prompt is guidance, not a guarantee that a model repeats it verbatim or makes the right judgement every time.
 

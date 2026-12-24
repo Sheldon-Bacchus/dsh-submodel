@@ -667,6 +667,53 @@ await check('行为契约: effortPolicy 仅 undefined 补默认，类型错误�
   assertEqual(logic.readSavedEffortPolicy(null), JSON.parse(JSON.stringify(configExports.EFFORT_POLICY_DEFAULTS)), 'display fallback only for rendering');
 });
 
+await check('行为契约: client.js 注册左侧栏入口并复用 Editor，同时保留插件设置页入口', () => {
+  const registered = [];
+  const injectedSlots = [];
+  let loadedModule;
+  const fakeReact = {
+    createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
+    useEffect: () => {},
+    useId: () => 'id',
+    useRef: (v) => ({ current: v }),
+    useState: (v) => [typeof v === 'function' ? v() : v, () => {}],
+    useSyncExternalStore: (_sub, get) => get(),
+  };
+  const fakeLoader = { load: (mod) => { loadedModule = mod; } };
+  const fn = new Function('window', clientSource);
+  fn({ __ModuleLoader__: fakeLoader });
+  assert(loadedModule && typeof loadedModule.factory === 'function', 'client.js must register a factory module');
+  const plugin = loadedModule.factory((name) => {
+    assertEqual(name, 'react', 'client.js may only require react');
+    return fakeReact;
+  });
+  assertEqual(plugin.inject, ['slots', 'locale'], 'inject contract stays unchanged');
+  const ctx = {
+    effect: (setup) => setup(),
+    inject: () => {},
+    locale: { register: () => () => {}, t: (key) => (key === 'submodel.settings.title' ? '派活设置' : key) },
+    slots: {
+      inject: (name, cb) => { injectedSlots.push(name); return cb(); },
+      register: (meta, component) => { registered.push({ meta, component }); return () => {}; },
+    },
+  };
+  plugin.apply(ctx);
+  assertEqual(injectedSlots, ['plugins.bundle.config', 'sidebar.panellist', 'main'], 'all three slots are injected');
+  const bundleReg = registered.find((r) => r.meta.name === 'plugins.bundle.config');
+  const sidebarReg = registered.find((r) => r.meta.name === 'sidebar.panellist');
+  const mainReg = registered.find((r) => r.meta.name === 'main');
+  assert(bundleReg && sidebarReg && mainReg, 'bundle, sidebar, and main registrations must all exist');
+  assertEqual(sidebarReg.meta.id, 'submodel-settings', 'sidebar id matches main key');
+  assertEqual(mainReg.meta.key, 'submodel-settings', 'main key matches sidebar id');
+  assertEqual(sidebarReg.meta.label(), '派活设置', 'sidebar label resolves via locale');
+  const icon = sidebarReg.component({ size: 18 });
+  assertEqual([icon.type, icon.props.width, icon.props.height], ['svg', 18, 18], 'sidebar icon renders svg at requested size');
+  const mainView = mainReg.component({ t: (key) => key });
+  assertEqual(mainView.props['data-submodel-main-page'], '', 'main panel renders without view=page gate');
+  const bundleHidden = bundleReg.component({ t: (key) => key, view: 'card' });
+  assertEqual(bundleHidden, null, 'bundle panel still hides non-page views');
+});
+
 // ── 输出 ─────────────────────────────────────────────────────────────────────
 const failed = results.filter((row) => !row.ok);
 process.stdout.write(`${JSON.stringify({ total: results.length, failed: failed.length, results }, null, 2)}\n`);
