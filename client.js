@@ -49,12 +49,12 @@ window.__ModuleLoader__.load({
         noModels: 'There are no available models.', noModelsHelp: 'No models are available yet. Connect a model provider in DSH, then reload the model list.',
         noMoreModels: 'Every available model is already in this group', retryCatalog: 'Reload model list',
         models: 'Delegation models', orderHelp: 'Put your usual choice first. The main model sees this order and your notes, and can choose a different starting model for the task.',
-        executors: 'Cost-effective models', experts: 'Expert models',
+        executors: 'Primary execution model pool (executors)', experts: 'Advanced / review model pool (experts)',
         executorHelp: 'For routine work such as reading files and checking results.', expertHelp: 'For difficult decisions and problems that need stronger reasoning.',
         primary: 'Usual starting point',
-        emptyExecutors: 'No cost-effective model yet. Pick one below so the main model can hand off everyday tasks.',
-        emptyExperts: 'No expert model yet. This group can stay empty; add one when difficult problems should go to a stronger model.',
-        chooseModel: 'Choose a model', addExecutor: 'Add a cost-effective model', addExpert: 'Add an expert model',
+        emptyExecutors: 'No execution pool model yet. Pick one below so the main model can hand off everyday tasks.',
+        emptyExperts: 'No advanced / review pool model yet. This pool can stay empty; add one for difficult tasks or review roles.',
+        chooseModel: 'Choose a model', addExecutor: 'Add an execution pool model', addExpert: 'Add an advanced / review pool model',
         note: 'Use for', noteExample: 'For example, coding first',
         effort: 'Reasoning effort', defaultEffort: 'Model default', previousEffort: 'Saved effort (currently unavailable)',
         remove: 'Remove', up: 'Move up', down: 'Move down', items: 'Selected models',
@@ -70,10 +70,10 @@ window.__ModuleLoader__.load({
         manualStop: 'If the task is still running after the wait, use the Subagent panel to stop it.',
         retryHelp: 'The task moves to the next model in the same group only when the current model has used up its retries (five by default), the failed attempt has produced no output, and usage is still below the reminder amount. The next model must be authorized, and a different provider may charge for it. Enter 0 to keep reminders without switching models.',
         legacyRetryHelp: 'Your saved backup lists still apply until you save the new group order.',
-        tiers: 'Apply to', executorTier: 'Cost-effective models', expertTier: 'Expert models',
+        tiers: 'Apply to', executorTier: 'Primary execution model pool (executors)', expertTier: 'Advanced / review model pool (experts)',
         warnTokens: 'Remind me at this usage (tokens)', graceSeconds: 'Wait after the reminder (seconds)', maxRetries: 'Maximum number of model switches',
         invalidWarn: 'Enter a whole number greater than 0.', invalidGrace: 'Enter a number of seconds from 1 to 600.', invalidRetries: 'Enter 0, 1 or 2.',
-        expertRoles: 'Expert roles', expertRolesHelp: 'Give delegated tasks a role with a default group, effort, and extra instructions.',
+        expertRoles: 'Expert roles', expertRolesHelp: 'By default, roles only define persona, boundaries, and effort—leave the model empty for policy-driven dispatch. Fill in the optional default model only when pinning is needed.',
         effortPolicy: 'Effort protections', protectedEfforts: 'Protected effort levels',
         protectedEffortsHelp: 'First dispatch to these levels needs explicit release; automatic retries never use them.',
         protectRescueRole: 'Always protect the rescue role',
@@ -81,7 +81,7 @@ window.__ModuleLoader__.load({
         preferHeterogeneousReview: 'Prefer a different model for review roles',
         preferHeterogeneousReviewHelp: 'When a review role is routed automatically, prefer a candidate with a different provider:model from the execution side. Requires at least two eligible non-protected candidates.',
         roleId: 'Role ID', roleName: 'Role name', roleDescription: 'Role description', roleGroup: 'Default group',
-        roleGroupExecutors: 'Cost-effective models', roleGroupExperts: 'Expert models', roleDefaultEffort: 'Default effort',
+        roleGroupExecutors: 'Primary execution model pool (executors)', roleGroupExperts: 'Advanced / review model pool (experts)', roleDefaultEffort: 'Default effort',
         rolePrompt: 'Extra role instructions', roleProtected: 'Protect this role', roleBuiltIn: 'Built-in', roleCustom: 'Custom',
         roleBinding: 'Default model (optional)', roleNoBinding: "First model in the role's group",
         roleBindingHelp: 'Only models in your configured delegation list can be bound.',
@@ -147,12 +147,12 @@ window.__ModuleLoader__.load({
         noModels: '暂无可选模型。', noModelsHelp: '暂无可选模型。在 DSH 里接入模型渠道后，点「重试加载模型」。',
         noMoreModels: '可选模型都已在这一组', retryCatalog: '重试加载模型',
         models: '派活模型', orderHelp: '常用模型排在第一位。主模型会看到顺序和备注，也可以按任务选择从哪一位开始。',
-        executors: '性价比模型', experts: '专家模型',
+        executors: '主力执行模型池（executors）', experts: '高阶/审阅模型池（experts）',
         executorHelp: '适合查资料、读文件和验证结果等日常任务。', expertHelp: '适合棘手的判断和需要更强推理的任务。',
         primary: '通常从这里开始',
-        emptyExecutors: '还没有性价比模型。从下面选一个，主模型就能把日常任务交给它。',
-        emptyExperts: '还没有专家模型。这一组可以留空；想让棘手问题升级给更强的模型时再添加。',
-        chooseModel: '选择模型', addExecutor: '添加性价比模型', addExpert: '添加专家模型',
+        emptyExecutors: '还没有主力执行模型。从下面选一个，主模型就能把日常任务交给它。',
+        emptyExperts: '还没有高阶/审阅模型。这一组可以留空；想让棘手问题升级或由审阅角色使用时再添加。',
+        chooseModel: '选择模型', addExecutor: '添加主力执行模型', addExpert: '添加高阶/审阅模型',
         note: '用途备注', noteExample: '例如：代码优先',
         effort: '默认推理强度', defaultEffort: '模型默认', previousEffort: '已保存档位（当前不可用）',
         remove: '移除', up: '上移', down: '下移', items: '已选模型',
@@ -168,10 +168,10 @@ window.__ModuleLoader__.load({
         manualStop: '等候时间到了如果任务还在运行，可以在「子代理」面板停止。',
         retryHelp: '只有原模型用完重试次数（默认 5 次）、这次失败前还没产出内容、且用量没到提醒值时，才会改派给同组下一位；下一位须已授权，换到其他渠道可能产生费用。填 0 表示只提醒、不换模型。',
         legacyRetryHelp: '保存新的分组顺序之前，仍按已保存的旧备选设置处理。',
-        tiers: '应用于', executorTier: '性价比模型', expertTier: '专家模型',
+        tiers: '应用于', executorTier: '主力执行模型池（executors）', expertTier: '高阶/审阅模型池（experts）',
         warnTokens: '用量达到多少时提醒（词元）', graceSeconds: '提醒后再等（秒）', maxRetries: '最多换几次模型',
         invalidWarn: '请输入大于 0 的整数。', invalidGrace: '请输入 1 到 600 之间的秒数。', invalidRetries: '请输入 0、1 或 2。',
-        expertRoles: '专家角色', expertRolesHelp: '为委派任务指定角色，包含默认分组、默认强度与附加指令。',
+        expertRoles: '专家角色', expertRolesHelp: '默认只定义人格/边界/强度，模型留空由派发策略动态选择；仅在需要固定时才填写可选默认模型。',
         effortPolicy: '思考强度保护', protectedEfforts: '受保护强度档位',
         protectedEffortsHelp: '首派到这些档位需要显式放行；自动改派永不使用。',
         protectRescueRole: '始终保护 rescue 角色',
@@ -179,7 +179,7 @@ window.__ModuleLoader__.load({
         preferHeterogeneousReview: '审阅角色优先使用不同模型',
         preferHeterogeneousReviewHelp: '审阅角色自动路由时，优先选与执行侧不同的 provider:model 候选；至少需要两个合格且非受保护的候选。',
         roleId: '角色 ID', roleName: '角色名称', roleDescription: '角色说明', roleGroup: '默认分组',
-        roleGroupExecutors: '性价比模型', roleGroupExperts: '专家模型', roleDefaultEffort: '默认强度',
+        roleGroupExecutors: '主力执行模型池（executors）', roleGroupExperts: '高阶/审阅模型池（experts）', roleDefaultEffort: '默认强度',
         rolePrompt: '角色附加指令', roleProtected: '保护此角色', roleBuiltIn: '内置', roleCustom: '自定义',
         roleBinding: '默认模型（可选）', roleNoBinding: '使用该角色分组内的首个模型',
         roleBindingHelp: '只能绑定已配置的派活模型。',
@@ -983,9 +983,9 @@ window.__ModuleLoader__.load({
     }
 
     function RoleAndEffortFields({ effortPolicy, policyInvalid, roles, rolesInvalid, rolesCorrupt, configuredModels, configuredKeys, catalog, change, savedRevision, translate }) {
-      return element('section', { className: 'submodel-section', 'aria-label': `${translate('effortPolicy')} · ${translate('expertRoles')}` },
-        element(EffortPolicyFields, { policy: effortPolicy, invalid: policyInvalid, change, translate }),
-        element(ExpertRolesFields, { value: roles, corrupt: rolesCorrupt, configuredModels, configuredKeys, catalog, policy: effortPolicy, change, savedRevision, translate }));
+      return element('section', { className: 'submodel-section', 'aria-label': `${translate('expertRoles')} · ${translate('effortPolicy')}` },
+        element(ExpertRolesFields, { value: roles, corrupt: rolesCorrupt, configuredModels, configuredKeys, catalog, policy: effortPolicy, change, savedRevision, translate }),
+        element(EffortPolicyFields, { policy: effortPolicy, invalid: policyInvalid, change, translate }));
     }
 
     function NumberField({ title, field, value, minimum, maximum, step = 1, help, error, onChange }) {
@@ -1343,9 +1343,58 @@ window.__ModuleLoader__.load({
             className: 'submodel-settings', 'data-submodel-settings': '',
           }, element('h3', null, translate('title')), element('p', { role: 'status' }, translate('unavailable')));
         }
+        function SidebarIcon(props) {
+          const size = typeof props?.size === 'number' && props.size > 0 ? props.size : 16;
+          return element('svg', {
+            width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
+            stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round',
+            className: typeof props?.className === 'string' ? props.className : undefined,
+            'aria-hidden': 'true',
+          },
+          element('circle', { cx: 6, cy: 6, r: 2.5 }),
+          element('circle', { cx: 18, cy: 6, r: 2.5 }),
+          element('circle', { cx: 12, cy: 18, r: 2.5 }),
+          element('path', { d: 'M8.2 7.5 10.8 15.8M15.8 7.5 13.2 15.8M8.5 6h7' }));
+        }
+        function SidebarMainPanel({ t: translate }) {
+          const Settings = useSyncExternalStore(subscribe, readEditor);
+          return element('div', {
+            className: 'submodel-main-page', 'data-submodel-main-page': '',
+            style: { height: '100%', overflow: 'auto', padding: '24px', boxSizing: 'border-box' },
+          }, element('div', {
+            style: { maxWidth: '960px', margin: '0 auto' },
+          }, Settings ? element(Settings, { t: translate }) : element('section', {
+            className: 'submodel-settings', 'data-submodel-settings': '',
+          }, element('h3', null, translate('title')), element('p', { role: 'status' }, translate('unavailable')))));
+        }
+        const sidebarLabel = () => {
+          try {
+            if (typeof ctx.locale?.t === 'function') {
+              const text = ctx.locale.t(`${namespace}.title`);
+              if (typeof text === 'string' && text !== '' && text !== `${namespace}.title`) return text;
+            }
+            if (typeof ctx.locale?.bind === 'function') {
+              const text = ctx.locale.bind(namespace)('title');
+              if (typeof text === 'string' && text !== '' && text !== 'title') return text;
+            }
+          } catch { /* fall back to default label */ }
+          return typeof navigator !== 'undefined' && /^zh/i.test(navigator.language || '')
+            ? '派活设置'
+            : 'Delegation settings';
+        };
         ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
           name: 'plugins.bundle.config', id: 'submodel-settings', key: 'dsh-submodel', locale: namespace,
         }, Panel));
+        try {
+          ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+            name: 'sidebar.panellist', id: 'submodel-settings', order: 80, label: sidebarLabel, locale: namespace,
+          }, SidebarIcon));
+          ctx.slots.inject('main', () => ctx.slots.register({
+            name: 'main', key: 'submodel-settings', locale: namespace,
+          }, SidebarMainPanel));
+        } catch (error) {
+          console.warn('dsh-submodel: failed to register sidebar/main slots', error);
+        }
       },
     };
   },
