@@ -4227,7 +4227,7 @@ await check('AC-03/AC-01: resolveDelegationArgs 角色路由与 5 档优先级�
   assertEqual([reviewer.ok, reviewer.args.reasoning_effort, reviewer.effortSource], [true, 'low', 'explicit']);
   assertEqual(reviewer.role, 'reviewer');
   const planner = policy.resolveDelegationArgs({ prompt: 'x', role: 'planner' }, 'boss', EXECUTOR, P1_GROUPS, p1Options);
-  assertEqual(planner.args.reasoning_effort, 'xhigh', '角色 defaultEffort 覆盖行档');
+  assertEqual(planner.args.reasoning_effort, 'high', '角色 defaultEffort 覆盖行档（D-02 Option A）');
   assertEqual(planner.effortSource, 'role');
   assertEqual(planner.routeSource, 'group');
   assert(!Object.hasOwn(planner.args, 'role') && !Object.hasOwn(planner.args, 'allow_protected'), '控制参数不转发');
@@ -4423,7 +4423,7 @@ await check('AC-06: renderExpertRoles / renderTemplate {{expertRoles}} / 用户 
   assert(policy.renderExpertRoles([], DEFAULT_POLICY).includes('未配置专家角色'));
   const rendered = policy.renderExpertRoles(DEFAULT_ROLES, DEFAULT_POLICY);
   assert(rendered.startsWith('## 专家角色'));
-  assert(rendered.includes('- `planner`（规划者｜专家组｜默认强度 xhigh）'));
+  assert(rendered.includes('- `planner`（规划者｜专家组｜默认强度 high）'));
   assert(rendered.includes('- `researcher`（研究者｜执行组｜默认强度 medium）'));
   assert(rendered.includes('- `rescue`（兜底救援｜专家组｜默认强度 xhigh｜受保护）'));
   assert(!rendered.includes('synthetic-provider') && !rendered.includes('provider:'), '不输出 provider/model 绑定');

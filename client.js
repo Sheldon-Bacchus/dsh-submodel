@@ -8,7 +8,7 @@ window.__ModuleLoader__.load({
     const UI_ROLE_ID_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/;
     const UI_EFFORT_POLICY_DEFAULTS = Object.freeze({ protectedEfforts: Object.freeze(['max']), protectRescueRole: true, preferHeterogeneousReview: true });
     const UI_DEFAULT_EXPERT_ROLES = Object.freeze([
-      Object.freeze({ id: 'planner', name: '规划者', description: '拆解任务、依赖关系与写入范围，产出可执行计划与验收标准。', defaultGroup: 'experts', provider: '', model: '', defaultEffort: 'xhigh', promptTemplate: '先确认范围与验收标准，再输出带依赖顺序的执行计划；标明并行/串行与写入边界，不要直接修改文件。', protected: false, builtIn: true }),
+      Object.freeze({ id: 'planner', name: '规划者', description: '拆解任务、依赖关系与写入范围，产出可执行计划与验收标准。', defaultGroup: 'experts', provider: '', model: '', defaultEffort: 'high', promptTemplate: '先确认范围与验收标准，再输出带依赖顺序的执行计划；标明并行/串行与写入边界，不要直接修改文件。', protected: false, builtIn: true }),
       Object.freeze({ id: 'researcher', name: '研究者', description: '检索、核对与汇总证据，区分已核实事实与推断。', defaultGroup: 'executors', provider: '', model: '', defaultEffort: 'medium', promptTemplate: '只回报可核验的证据与来源；明确标注未验证项，不要把推断写成事实。', protected: false, builtIn: true }),
       Object.freeze({ id: 'implementer', name: '实现者', description: '在声明边界内完成最小干净实现，并运行相关测试。', defaultGroup: 'executors', provider: '', model: '', defaultEffort: 'high', promptTemplate: '只修改任务声明范围内的文件；完成最小实现后运行相关测试，并回报真实命令输出。', protected: false, builtIn: true }),
       Object.freeze({ id: 'frontend', name: '前端', description: '实现界面交互、可访问性与双语展示，并验证布局和焦点。', defaultGroup: 'executors', provider: '', model: '', defaultEffort: 'high', promptTemplate: '在给定 UI 范围内实现；关注键盘可达性、焦点、aria 与 EN/ZH 文案一致性，回报实际验证情况。', protected: false, builtIn: true }),
