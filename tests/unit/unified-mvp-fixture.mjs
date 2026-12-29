@@ -42,30 +42,30 @@ function test(name, fn) {
 
 const NOW_MS = Date.UTC(2026, 11, 27, 2, 0, 0);
 const MINIMAL_DUAL_TIER_POOL = {
-  defaultTier: 'core-low',
+  defaultTier: 'work',
   paidBeforeFallback: false,
   rows: [
-    { provider: 'provider-a', model: 'model-fast', tier: 'core-low', defaultEffort: 'medium', preferred: false, protected: false, costWeight: 1 },
-    { provider: 'provider-b', model: 'model-strong', tier: 'core-high', defaultEffort: 'high', preferred: false, protected: false, costWeight: 4 },
+    { provider: 'provider-a', model: 'model-fast', tier: 'work', defaultEffort: 'medium', preferred: false, protected: false, costWeight: 1 },
+    { provider: 'provider-b', model: 'model-strong', tier: 'think', defaultEffort: 'high', preferred: false, protected: false, costWeight: 4 },
   ],
 };
 
-test('AC-01: 5-tier constants, minimal dual-tier boot, integrator fallback, and edge-rescue tier_unconfigured', () => {
-  assert.deepEqual(MODEL_TIERS, ['edge-fast', 'core-low', 'core-mid', 'core-high', 'edge-rescue']);
+test('AC-01: 5-tier constants, minimal dual-tier boot, integrator fallback, and rescue tier_unconfigured', () => {
+  assert.deepEqual(MODEL_TIERS, ['fast', 'work', 'check', 'think', 'rescue']);
   const pool = normalizeModelPool({ modelPool: MINIMAL_DUAL_TIER_POOL });
   assert.equal(pool.poolSource, 'pool');
   const integrator = DEFAULT_EXPERT_ROLES.find(r => r.id === 'integrator');
   const intTier = resolveTargetTier(integrator, pool);
   assert.equal(intTier.ok, true);
-  assert.equal(intTier.requestedTier, 'core-mid');
-  assert.equal(intTier.resolvedTier, 'core-low');
+  assert.equal(intTier.requestedTier, 'check');
+  assert.equal(intTier.resolvedTier, 'work');
   assert.equal(intTier.tierFallbackReason, 'tier_unconfigured_builtin_fallback');
   const rescue = DEFAULT_EXPERT_ROLES.find(r => r.id === 'rescue');
   const rescueTier = resolveTargetTier(rescue, pool);
   assert.equal(rescueTier.ok, false);
   assert.equal(rescueTier.code, 'tier_unconfigured');
   assert.equal(watchdogClassForRole(rescue), 'rescue');
-  const custom = { id: 'custom-mid', builtIn: false, defaultTier: 'core-mid' };
+  const custom = { id: 'custom-mid', builtIn: false, defaultTier: 'check' };
   const customTier = resolveTargetTier(custom, pool);
   assert.equal(customTier.ok, false);
   assert.equal(customTier.code, 'tier_unconfigured');
@@ -73,7 +73,7 @@ test('AC-01: 5-tier constants, minimal dual-tier boot, integrator fallback, and 
 
 test('AC-01: validateModelPool rejects bare [], null, bad tier, and global routeKey duplicates while keeping explicit empty', () => {
   assert.equal(validateModelPool('legacy'), 'legacy');
-  const empty = validateModelPool({ defaultTier: 'core-low', rows: [], paidBeforeFallback: false });
+  const empty = validateModelPool({ defaultTier: 'work', rows: [], paidBeforeFallback: false });
   assert.deepEqual(empty.rows, []);
   const normEmpty = normalizeModelPool({
     modelPool: empty,
@@ -86,10 +86,10 @@ test('AC-01: validateModelPool rejects bare [], null, bad tier, and global route
   assert.throws(() => validateModelPool(null), /modelPoolInvalid/);
   assert.throws(() => validateModelPool({ defaultTier: 'bogus', rows: [] }), /tierInvalid/);
   assert.throws(() => validateModelPool({
-    defaultTier: 'core-low',
+    defaultTier: 'work',
     rows: [
-      { provider: 'provider-a', model: 'same', tier: 'core-low' },
-      { provider: 'provider-a', model: 'same', tier: 'core-high' },
+      { provider: 'provider-a', model: 'same', tier: 'work' },
+      { provider: 'provider-a', model: 'same', tier: 'think' },
     ],
   }), /modelPoolDuplicate/);
 });
@@ -103,7 +103,7 @@ test('AC-02: legacy cross-group multi-members preserved with collision detection
   assert.equal(pool.poolSource, 'groups');
   assert.equal(pool.rows.length, 2);
   assert.equal(pool.collisions.length, 1);
-  assert.deepEqual(pool.collisions[0].tiers, ['core-low', 'core-high']);
+  assert.deepEqual(pool.collisions[0].tiers, ['work', 'think']);
   const ecoSnap = { modelPool: MINIMAL_DUAL_TIER_POOL, economyRoutes: [{ provider: 'provider-eco', model: 'eco-only' }] };
   const ecoAttempt = resolveUnifiedDelegation({ provider: 'provider-eco', model: 'eco-only' }, ecoSnap, { nowMs: NOW_MS });
   assert.equal(ecoAttempt.ok, false);
@@ -148,8 +148,8 @@ test('AC-03/D-02: fixed role order with planner defaultEffort high and layered r
 
 test('AC-04/D-06: deterministic ranking tuple and fresh trusted unavailable hard-rejects without hint resurrection', () => {
   const candidates = [
-    { provider: 'provider-a', model: 'm-1', tier: 'core-high', preferred: false, rankIndex: 0, costWeight: 2, profile: { quotaTrusted: true, fresh: true, quotaStatus: 'available', remainingFraction: 0.4, costWeight: 2 } },
-    { provider: 'provider-b', model: 'm-2', tier: 'core-high', preferred: true, rankIndex: 1, costWeight: 1, profile: { quotaTrusted: true, fresh: true, quotaStatus: 'available', remainingFraction: 0.8, costWeight: 1 } },
+    { provider: 'provider-a', model: 'm-1', tier: 'think', preferred: false, rankIndex: 0, costWeight: 2, profile: { quotaTrusted: true, fresh: true, quotaStatus: 'available', remainingFraction: 0.4, costWeight: 2 } },
+    { provider: 'provider-b', model: 'm-2', tier: 'think', preferred: true, rankIndex: 1, costWeight: 1, profile: { quotaTrusted: true, fresh: true, quotaStatus: 'available', remainingFraction: 0.8, costWeight: 1 } },
   ];
   const off = rankCandidates(candidates, { paidBeforeFallback: false, preferHeterogeneous: false });
   assert.equal(off[0].model, 'm-2', 'higher headroom/cost score wins when preferred flag disabled');
@@ -182,21 +182,21 @@ test('AC-04/D-06: deterministic ranking tuple and fresh trusted unavailable hard
 
 test('AC-05/AC-06: four-axis protection, split hostAuthorization, and economize inherit path', () => {
   const prot = checkFourAxisProtection({
-    matchingRows: [{ provider: 'provider-z', model: 'm-z', tier: 'edge-rescue', protected: true }],
-    tier: 'edge-rescue',
+    matchingRows: [{ provider: 'provider-z', model: 'm-z', tier: 'rescue', protected: true }],
+    tier: 'rescue',
     role: { id: 'custom', protected: false },
     requestedEffort: 'low',
-    effortPolicy: { protectedEfforts: ['xhigh', 'max'], protectedTiers: ['edge-rescue'], protectRescueRole: true, preferHeterogeneousReview: true },
+    effortPolicy: { protectedEfforts: ['xhigh', 'max'], protectedTiers: ['rescue'], protectRescueRole: true, preferHeterogeneousReview: true },
     allowProtected: 'true',
   });
   assert.equal(prot.ok, false, 'non-boolean allowProtected rejected');
   assert.equal(prot.axes.tierProtected, true);
   assert.equal(prot.axes.modelRowProtected, true);
   const released = checkFourAxisProtection({
-    matchingRows: [{ provider: 'provider-z', model: 'm-z', tier: 'edge-rescue', protected: true }],
-    tier: 'edge-rescue',
+    matchingRows: [{ provider: 'provider-z', model: 'm-z', tier: 'rescue', protected: true }],
+    tier: 'rescue',
     requestedEffort: 'low',
-    effortPolicy: { protectedEfforts: ['max'], protectedTiers: ['edge-rescue'] },
+    effortPolicy: { protectedEfforts: ['max'], protectedTiers: ['rescue'] },
     allowProtected: true,
   });
   assert.equal(released.ok, true);
@@ -217,7 +217,7 @@ test('AC-05/AC-06: four-axis protection, split hostAuthorization, and economize 
   });
   assert.equal(authUnknown.hostAuthorization, 'unknown');
 
-  const inherit = resolveUnifiedDelegation({}, { modelPool: MINIMAL_DUAL_TIER_POOL, expertRoles: DEFAULT_EXPERT_ROLES }, { mode: 'economize', nowMs: NOW_MS });
+  const inherit = resolveUnifiedDelegation({}, { modelPool: MINIMAL_DUAL_TIER_POOL, expertRoles: DEFAULT_EXPERT_ROLES }, { mode: 'economize', nowMs: NOW_MS, policyOnly: true });
   assert.equal(inherit.ok, true);
   assert.equal(inherit.selectionSource, 'inherit');
 });
