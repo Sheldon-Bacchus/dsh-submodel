@@ -2,7 +2,7 @@
 // scripts/verify-package.mjs —— 发布包门禁、内容摘要与 Git 原始 blob 物化
 //
 // 用法：
-//   node scripts/verify-package.mjs <候选.tgz> [--json] [--expect-content-sha256 <hex>]
+//   node scripts/verify-package.mjs <候选.tgz> [--json] [--expect-content-sha256 <hex>] [--expect-version <v>]
 //   node scripts/verify-package.mjs --materialize <空目录或不存在目录> [--rev <提交>] [--json]
 //
 // 职责（对应统一版计划 §7.1）：
@@ -31,7 +31,6 @@ import zlib from 'node:zlib';
 
 const EXPECTED = {
   name: 'dsh-swarm-system',
-  version: '1.0.0-rc.1',
   main: 'lib/index.js',
   type: 'module',
   bundlePatch: './cordis.patch.yml',
@@ -42,6 +41,9 @@ const EXPECTED = {
   clientExportTarget: './client.js',
   localeExports: ['locale/en.json', 'locale/zh.json'],
 };
+
+// SemVer 2.0.0：固定主版本为 1；数字型预发布标识符不得有前导零，构建标识符可有。
+const VERSION_1_X = /^1\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
 // 计划 §7.1 的允许项（npm tarball 内 package/ 之后相对路径）。
 const ALLOWED_FILES = [
@@ -420,7 +422,7 @@ function checkExports(manifest, errors) {
   }
 }
 
-function verifyManifest(manifest, fileMap, errors) {
+function verifyManifest(manifest, fileMap, errors, expectVersion) {
   if (!isPlainObject(manifest)) {
     errors.push({ category: 'manifest', message: 'package.json 不是 JSON 对象' });
     return;
@@ -428,8 +430,10 @@ function verifyManifest(manifest, fileMap, errors) {
   if (manifest.name !== EXPECTED.name) {
     errors.push({ category: 'manifest', message: `包名应为 ${EXPECTED.name}，实际为 ${safeLabel(manifest.name)}` });
   }
-  if (manifest.version !== EXPECTED.version) {
-    errors.push({ category: 'manifest', message: `候选版本应为 ${EXPECTED.version}，实际为 ${safeLabel(manifest.version)}` });
+  if (typeof manifest.version !== 'string' || !VERSION_1_X.test(manifest.version)) {
+    errors.push({ category: 'manifest', message: `候选版本必须是合法的 1.x SemVer，实际为 ${safeLabel(manifest.version)}` });
+  } else if (expectVersion !== null && manifest.version !== expectVersion) {
+    errors.push({ category: 'manifest', message: `候选版本应为 ${safeLabel(expectVersion)}，实际为 ${safeLabel(manifest.version)}` });
   }
   if (manifest.main !== EXPECTED.main) {
     errors.push({ category: 'manifest', message: `main 入口应为 ${EXPECTED.main}，实际为 ${safeLabel(manifest.main)}` });
@@ -555,7 +559,7 @@ function emit(mode, errors, payload) {
   }
 }
 
-function verifyTarball(tgzPath, { json, expectContentSha256 }) {
+function verifyTarball(tgzPath, { json, expectContentSha256, expectVersion }) {
   const errors = [];
   const absPath = path.resolve(tgzPath);
   if (!fs.existsSync(absPath)) {
@@ -600,13 +604,13 @@ function verifyTarball(tgzPath, { json, expectContentSha256 }) {
 
   if (missing.length === 0) {
     // 结构通过后才按内容检查版本、入口、导出与隐私项。
-    let manifest = null;
+    let manifest;
     try {
       manifest = JSON.parse(fileMap.get('package.json').toString('utf8'));
     } catch {
       errors.push({ category: 'manifest', path: 'package.json', message: 'package.json 不是合法 JSON' });
     }
-    if (manifest) verifyManifest(manifest, fileMap, errors);
+    if (manifest !== undefined) verifyManifest(manifest, fileMap, errors, expectVersion);
     verifyPrivacy(fileMap, errors);
   }
 
@@ -723,6 +727,7 @@ function main() {
   let positional = null;
   let json = false;
   let expectContentSha256 = null;
+  let expectVersion = null;
   let destDir = null;
   let rev = 'HEAD';
 
@@ -737,8 +742,15 @@ function main() {
     if (arg === '--materialize') { mode = 'materialize'; destDir = readValue(i, arg); i += 1; continue; }
     if (arg === '--rev') { rev = readValue(i, arg); i += 1; continue; }
     if (arg === '--expect-content-sha256') { expectContentSha256 = readValue(i, arg); i += 1; continue; }
+    if (arg === '--expect-version') {
+      if (expectVersion !== null) throw new GateError('--expect-version 只能指定一次');
+      expectVersion = readValue(i, arg);
+      if (!VERSION_1_X.test(expectVersion)) throw new GateError('--expect-version 必须是合法的 1.x SemVer');
+      i += 1;
+      continue;
+    }
     if (arg === '--help' || arg === '-h') {
-      process.stdout.write('用法：node scripts/verify-package.mjs <候选.tgz> [--json] [--expect-content-sha256 <hex>]\n');
+      process.stdout.write('用法：node scripts/verify-package.mjs <候选.tgz> [--json] [--expect-content-sha256 <hex>] [--expect-version <v>]\n');
       process.stdout.write('      node scripts/verify-package.mjs --materialize <隔离目录> [--rev <提交>] [--json]\n');
       return 0;
     }
@@ -753,10 +765,11 @@ function main() {
   if (mode === 'materialize') {
     if (!destDir) throw new GateError('--materialize 缺少目标目录');
     if (positional) throw new GateError('--materialize 模式不接受候选 tarball 参数');
+    if (expectVersion !== null) throw new GateError('--expect-version 仅用于候选 tarball 校验');
     return materialize(destDir, rev, { json }) ? 0 : 1;
   }
   if (!positional) throw new GateError('缺少候选 tarball 路径（或用 --materialize 生成打包输入）');
-  return verifyTarball(positional, { json, expectContentSha256 }) ? 0 : 1;
+  return verifyTarball(positional, { json, expectContentSha256, expectVersion }) ? 0 : 1;
 }
 
 try {

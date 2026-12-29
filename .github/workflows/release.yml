@@ -158,6 +158,7 @@ jobs:
         env:
           COMMIT: ${{ steps.tag.outputs.commit }}
           CONTENT_SHA: ${{ steps.tag.outputs.content_sha }}
+          VERSION: ${{ steps.tag.outputs.version }}
         run: |
           set -euo pipefail
           PKG_DIR="$RUNNER_TEMP/pkg-src"
@@ -183,7 +184,7 @@ jobs:
           fi
           TGZ="$(ls -1 "$DIST_DIR"/*.tgz | head -n 1)"
 
-          node scripts/verify-package.mjs "$TGZ" --expect-content-sha256 "$CONTENT_SHA"
+          node scripts/verify-package.mjs "$TGZ" --expect-content-sha256 "$CONTENT_SHA" --expect-version "$VERSION"
           sha256sum "$TGZ"
           echo "tgz=$TGZ" >> "$GITHUB_OUTPUT"
 
@@ -232,7 +233,7 @@ jobs:
                 echo 'registry 下载没有生成包文件' >&2
                 exit 1
               fi
-              node scripts/verify-package.mjs "$REG_TGZ" --expect-content-sha256 "$CONTENT_SHA"
+              node scripts/verify-package.mjs "$REG_TGZ" --expect-content-sha256 "$CONTENT_SHA" --expect-version "$VERSION"
               echo "registry 上的 dsh-swarm-system@$VERSION 与 tag 注解内容摘要一致"
               exit 0
             fi

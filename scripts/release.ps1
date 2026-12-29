@@ -437,7 +437,7 @@ try {
     }
 
     Write-Step '核对实际 tarball 与 Git 树是同一内容'
-    $verify = Invoke-Native -Label 'verify-package tarball' -FilePath 'node' -Arguments @('scripts/verify-package.mjs', $tgzPath, '--json')
+    $verify = Invoke-Native -Label 'verify-package tarball' -FilePath 'node' -Arguments @('scripts/verify-package.mjs', $tgzPath, '--json', '--expect-version', $Version)
     $verified = $verify.Stdout.Trim() | ConvertFrom-Json
     if (-not $verified.ok) {
         throw "包门禁失败：$($verify.Stdout.Trim())"
