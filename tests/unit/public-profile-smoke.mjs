@@ -591,6 +591,7 @@ function makeClientHarness(saved) {
   let hooks;
   let panel;
   let dictionaries;
+  let generation = 1;
   const frames = [];
   const react = {
     createElement: (tag, props, ...children) => ({ tag, props: props ?? {}, children }),
@@ -626,7 +627,7 @@ function makeClientHarness(saved) {
         get: key => key === 'swarm-system' ? form : store(() => ({ status: 'unavailable' })),
         describe: () => store(() => ({})),
       },
-      connection: { generation: store(() => 1) },
+      connection: { generation: store(() => generation) },
     }),
     slots: {
       inject: (_key, run) => run(),
@@ -644,6 +645,7 @@ function makeClientHarness(saved) {
   return {
     editor: (lang = 'en') => panel({ view: 'page', t: (key, values) => translate(lang, key, values) }),
     render, translate, frames, writes, receive: snapshot => { saved = snapshot; },
+    reconnect: () => { generation++; },
     read: () => saved,
   };
 }
@@ -659,6 +661,9 @@ const clientText = node => Array.isArray(node) ? node.map(clientText).join(' ')
   : typeof node === 'string' ? node : node?.children ? clientText(node.children) : '';
 const clientPool = (...rows) => ({ defaultTier: 'work', paidBeforeFallback: false, rows });
 const clientRoute = (tier, model = 'example') => ({ provider: 'fixture', model, tier });
+const clientForm = (ui, state, lang = 'en') => findClientNode(ui.render(ui.editor(lang), state), node => node.tag === 'form');
+const clientButton = (form, label) => findClientNode(form, node => node.tag === 'button' && clientText(node) === label);
+const clientSubmit = (form) => form.props.onSubmit({ preventDefault() {} });
 
 await check('L3-08/L3-12 regression: deleted roles are unavailable and slot labels follow the active locale', () => {
   const ui = makeClientHarness(okAuth({}));
@@ -696,9 +701,15 @@ await check('L3-12 regression: deleting the final pool row focuses the enabled p
     let focused;
     const pickerElement = { disabled: picker.props.disabled, focus: () => { if (!picker.props.disabled) focused = 'picker'; } };
     const headingElement = { focus: () => { if (heading.props.tabIndex === -1) focused = 'heading'; } };
-    after.props.ref.current = { querySelector: selector => selector.includes('pool-add="work"') ? pickerElement
-      : selector.includes('"work"') && selector.includes('h5') ? headingElement : null };
+    const pickerSelector = '[data-swarm-system-pool-add="work"]';
+    const headingSelector = '[data-swarm-system-pool-tier-group="work"] h5';
+    const selectors = [];
+    after.props.ref.current = { querySelector(selector) {
+      selectors.push(selector);
+      return selector === pickerSelector ? pickerElement : selector === headingSelector ? headingElement : null;
+    } };
     ui.frames.shift()();
+    assertEqual(selectors, available ? [pickerSelector] : [pickerSelector, headingSelector], 'focus queries only the actual picker and tier heading');
     assertEqual(focused, available ? 'picker' : 'heading', 'focus lands in the edited tier instead of the page body');
   }
 });
@@ -707,17 +718,22 @@ await check('L3-13 regression: reviewing a conflicting cross-tier move cannot wr
   const initial = okAuth({ modelPool: clientPool(clientRoute('fast')) });
   const ui = makeClientHarness(initial);
   const state = [];
-  const editor = () => ui.render(ui.editor(), state);
-  const form = () => findClientNode(editor(), node => node.tag === 'form');
+  const form = (lang) => clientForm(ui, state, lang);
   const saveButton = node => nodeProp(node, 'type', 'submit');
   const review = () => findClientNode(form(), node => node.tag === 'button' && clientText(node) === ui.translate('en', 'retain'));
   const submit = () => form().props.onSubmit({ preventDefault() {} });
-  clientComponent(form(), 'ModelFields').props.change('modelPool', clientPool(clientRoute('check')));
+  clientComponent(form(), 'ModelFields').props.change('modelPool', clientPool(clientRoute('think')));
   ui.receive(okAuth({ modelPool: clientPool(clientRoute('work')) }, 2));
   assertEqual(saveButton(form()).props.disabled, true, 'a stale draft cannot save');
   review().props.onClick();
   assertEqual(saveButton(form()).props.disabled, true, 'review does not unlock a conflicting draft');
   assert(clientText(form()).includes('Discard'), 'review offers a way to recover');
+  assertEqual(clientText(nodeProp(form(), 'role', 'alert').children[0]),
+    'The model pool also changed elsewhere. Saving is blocked to protect the saved pool. Discard the draft to start from the saved settings.',
+    'the English banner identifies the pool conflict and recovery precisely');
+  assertEqual(clientText(nodeProp(form('zh'), 'role', 'alert').children[0]),
+    '模型池在别处也有修改。为保留已保存的模型池，当前无法保存。请放弃草稿，再从已保存的设置开始编辑。',
+    'the Chinese banner identifies the pool conflict and recovery precisely');
   review()?.props.onClick();
   await submit();
   assertEqual(ui.writes, [], 'no conflicting write reaches the host');
@@ -730,6 +746,92 @@ await check('L3-13 regression: reviewing a conflicting cross-tier move cannot wr
   await submit();
   assertEqual(ui.writes.map(write => write.revision), [3], 'legitimate save uses the reviewed revision');
   assertEqual(ui.read().value.modelPool.rows.map(row => row.tier), ['think'], 'legitimate change persists');
+});
+
+await check('L3-13 regression: a same-revision reconnect blocks direct submit until review', async () => {
+  const saved = { modelPool: clientPool(clientRoute('fast')) };
+  const ui = makeClientHarness(okAuth(saved));
+  const state = [];
+  const form = () => clientForm(ui, state);
+  const localPool = clientPool(clientRoute('think'));
+  clientComponent(form(), 'ModelFields').props.change('modelPool', localPool);
+  ui.reconnect();
+  ui.receive(okAuth(structuredClone(saved)));
+  assertEqual(ui.read().revision, 1, 'the new connection reports the same revision');
+  assertEqual(nodeProp(form(), 'type', 'submit').props.disabled, true, 'reconnect marks the draft stale');
+  await clientSubmit(form());
+  assertEqual(ui.writes, [], 'direct submit cannot write a draft from the previous connection');
+  clientButton(form(), ui.translate('en', 'retain')).props.onClick();
+  assertEqual(nodeProp(form(), 'type', 'submit').props.disabled, false, 'review clears the reconnect hold');
+  await clientSubmit(form());
+  assertEqual(ui.writes.map(write => write.revision), [1], 'the reviewed draft can write once');
+  assertEqual(ui.read().value.modelPool.rows.map(row => row.tier), ['think'], 'the reviewed pool persists');
+});
+
+await check('L3-13 regression: first pool edit uses the displayed pool, not another field’s draft base', async () => {
+  const policy = { ...UI_POLICY_DEFAULTS(), preferHeterogeneousReview: false };
+  const baseline = { modelPool: clientPool(clientRoute('fast')), effortPolicy: UI_POLICY_DEFAULTS() };
+  const ui = makeClientHarness(okAuth(baseline));
+  const state = [];
+  const form = () => clientForm(ui, state);
+  clientComponent(form(), 'RoleAndEffortFields').props.change('effortPolicy', policy);
+  const latest = clientPool(clientRoute('work'));
+  ui.receive(okAuth({ ...baseline, modelPool: latest }, 2));
+  assertEqual(clientComponent(form(), 'ModelFields').props.settings.modelPool, latest, 'the editor displays the new pool before its first edit');
+  const localPool = clientPool(clientRoute('think'));
+  clientComponent(form(), 'ModelFields').props.change('modelPool', localPool);
+  clientButton(form(), ui.translate('en', 'retain')).props.onClick();
+  assertEqual(nodeProp(form(), 'type', 'submit').props.disabled, false, 'review does not report a pool conflict from an unrelated earlier edit');
+  await clientSubmit(form());
+  assertEqual(ui.writes.map(write => write.revision), [2], 'both changes save against the reviewed revision');
+  assertEqual(ui.read().value.modelPool.rows.map(row => row.tier), ['think'], 'the first local pool edit survives');
+  assertEqual(ui.read().value.effortPolicy, policy, 'the earlier policy edit survives');
+});
+
+await check('L3-13 regression: a remote effort-only revision does not conflict with a local pool edit', async () => {
+  const baseline = { modelPool: clientPool(clientRoute('fast')), effortPolicy: UI_POLICY_DEFAULTS() };
+  const ui = makeClientHarness(okAuth(baseline));
+  const state = [];
+  const form = () => clientForm(ui, state);
+  const localPool = clientPool(clientRoute('think'));
+  const remotePolicy = { ...baseline.effortPolicy, preferHeterogeneousReview: false };
+  clientComponent(form(), 'ModelFields').props.change('modelPool', localPool);
+  ui.receive(okAuth({ ...baseline, effortPolicy: remotePolicy }, 2));
+  clientButton(form(), ui.translate('en', 'retain')).props.onClick();
+  assertEqual(nodeProp(form(), 'type', 'submit').props.disabled, false, 'unrelated policy revision does not block saving');
+  await clientSubmit(form());
+  assertEqual(ui.writes.map(write => write.revision), [2], 'pool writes against the reviewed revision');
+  assertEqual(ui.read().value.modelPool.rows.map(row => row.tier), ['think'], 'local pool edit persists');
+  assertEqual(ui.read().value.effortPolicy, remotePolicy, 'remote policy edit stays intact');
+});
+
+await check('L3-13 regression: removing the pool change resets its base while preserving the policy draft', async () => {
+  for (const converged of [false, true]) {
+    const effortPolicy = UI_POLICY_DEFAULTS();
+    const policyDraft = { ...effortPolicy, preferHeterogeneousReview: false };
+    const fast = clientPool(clientRoute('fast'));
+    const work = clientPool(clientRoute('work'));
+    const ui = makeClientHarness(okAuth({ modelPool: fast, effortPolicy }));
+    const state = [];
+    const form = () => clientForm(ui, state);
+    const editPool = value => clientComponent(form(), 'ModelFields').props.change('modelPool', value);
+    const review = () => clientButton(form(), ui.translate('en', 'retain')).props.onClick();
+    clientComponent(form(), 'RoleAndEffortFields').props.change('effortPolicy', policyDraft);
+    editPool(work);
+    if (converged) {
+      ui.receive(okAuth({ modelPool: work, effortPolicy }, 2));
+      review();
+    } else editPool(fast);
+    const latest = clientPool(clientRoute('check'));
+    ui.receive(okAuth({ modelPool: latest, effortPolicy }, 3));
+    assertEqual(clientComponent(form(), 'ModelFields').props.settings.modelPool, latest, 'the removed pool draft no longer overlays the latest pool');
+    editPool(clientPool(clientRoute('think')));
+    review();
+    await clientSubmit(form());
+    assertEqual(ui.writes.map(write => write.revision), [3], 'the new pool edit saves against the latest revision');
+    assertEqual(ui.read().value.modelPool.rows.map(row => row.tier), ['think'], 'the new pool edit persists');
+    assertEqual(ui.read().value.effortPolicy, policyDraft, 'the earlier policy edit persists');
+  }
 });
 
 await check('行为契约: 损坏的 expertRoles 不静默展开为默认角色，也不触发空引用', () => {

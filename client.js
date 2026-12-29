@@ -1877,9 +1877,18 @@ window.__ModuleLoader__.load({
           setDraft(old => {
             const base = old ?? { revision: saved.revision, epoch, source: saved.value, changes: {} };
             const changes = { ...base.changes };
-            if (equal(value, base.source[field])) delete changes[field];
-            else changes[field] = structuredClone(value);
-            return Object.keys(changes).length > 0 ? { ...base, changes } : null;
+            let poolBase = base.poolBase;
+            const editingPool = field === 'modelPool';
+            // Other edits may predate this pool edit. Compare against the pool shown to the user.
+            if (editingPool && !Object.hasOwn(changes, field)) poolBase = structuredClone(settings.modelPool);
+            const unchanged = editingPool
+              ? equal(normalizeField(field, value), normalizeField(field, poolBase))
+              : equal(value, base.source[field]);
+            if (unchanged) {
+              delete changes[field];
+              if (editingPool) poolBase = undefined;
+            } else changes[field] = structuredClone(value);
+            return Object.keys(changes).length > 0 ? { ...base, changes, poolBase } : null;
           });
         }
 
@@ -1901,7 +1910,7 @@ window.__ModuleLoader__.load({
             if (equal(draftGroups, current.value.modelGroups)) delete changes.modelGroups;
           }
           if (Object.hasOwn(changes, 'modelPool')) {
-            const previous = normalizeField('modelPool', draft.source.modelPool);
+            const previous = normalizeField('modelPool', draft.poolBase);
             const remote = normalizeField('modelPool', current.value.modelPool);
             const local = normalizeField('modelPool', changes.modelPool);
             if (equal(local, previous) || equal(local, remote)) {
@@ -1925,7 +1934,8 @@ window.__ModuleLoader__.load({
             if (!equal(normalizeField(field, draft.source[field]), normalizeField(field, remote))) overlap = true;
           }
           const changed = Object.keys(changes).length > 0;
-          setDraft(changed ? { ...draft, changes, source: current.value, revision: current.revision, epoch } : null);
+          const poolBase = Object.hasOwn(changes, 'modelPool') ? structuredClone(current.value.modelPool) : undefined;
+          setDraft(changed ? { ...draft, changes, poolBase, source: current.value, revision: current.revision, epoch } : null);
           setFeedback(changed ? (overlap ? 'reviewOverlap' : 'review') : 'noChanges');
         }
 
