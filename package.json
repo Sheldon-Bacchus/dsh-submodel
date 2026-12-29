@@ -1,7 +1,7 @@
 {
-  "name": "dsh-submodel",
-  "version": "1.3.1",
-  "description": "Multi-model routing for DeepSeek Harness subagents: ordered provider failover, task-specific specialists, and lower-cost routine work. DSH 多模型路由：多套餐备选，按特长派活，常规任务降本。",
+  "name": "dsh-swarm-system",
+  "version": "1.0.0-rc.1",
+  "description": "Swarm System — DeepSeek Harness (DSH) plugin for unified five-tier model pool routing, specialist roles, team cards, and guarded failover. DSH 统一五档模型池、角色派活、队形卡片与受保护故障切换。",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
@@ -28,7 +28,9 @@
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": ["@deepseek-ai/dsh-client-ui-plugin-manager"]
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
     }
   },
   "engines": {
@@ -69,6 +71,8 @@
     "cost-optimization",
     "routing",
     "agent-teams",
-    "flash"
+    "flash",
+    "swarm-system",
+    "model-pool"
   ]
 }

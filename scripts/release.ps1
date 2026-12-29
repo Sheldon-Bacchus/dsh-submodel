@@ -168,7 +168,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $repoRoot '.git'))) {
 Push-Location -LiteralPath $repoRoot
 $workRoot = $null
 try {
-    Write-Host "本地发行准备：dsh-submodel v$Version（PowerShell $($PSVersionTable.PSVersion)；仅本机操作）"
+    Write-Host "本地发行准备：dsh-swarm-system v$Version（PowerShell $($PSVersionTable.PSVersion)；仅本机操作）"
     if ($Publish) {
         Write-Host '模式：明确发布指令（-Publish）：将创建注解 tag 并推送到公开仓 origin'
     } elseif ($FromIndex) {
@@ -217,8 +217,8 @@ try {
     # ---------------- 1. 已审阅版本与变更记录 ----------------
     Write-Step '核对已审阅的版本'
     $manifest = Get-Content -LiteralPath (Join-Path $repoRoot 'package.json') -Raw | ConvertFrom-Json
-    if ($manifest.name -ne 'dsh-submodel') {
-        throw "包名应为 dsh-submodel，实际为 $($manifest.name)"
+    if ($manifest.name -ne 'dsh-swarm-system') {
+        throw "包名应为 dsh-swarm-system，实际为 $($manifest.name)"
     }
     if ([string]$manifest.version -ne $Version) {
         throw "package.json 版本是 $($manifest.version)，与已审阅的版本 $Version 不一致；本脚本不修改版本，请先提交正确版本"
@@ -385,7 +385,7 @@ try {
 
     # ---------------- 4. 现有三项门禁（不可跳过） ----------------
     Write-Step '现有门禁 1/3：fixture'
-    $fixtureGate = Invoke-Native -Label 'node tests/unit/flash-routing-fixture.mjs ./lib' -FilePath 'node' -Arguments @('tests/unit/flash-routing-fixture.mjs', './lib')
+    $fixtureGate = Invoke-Native -Label 'npm test' -FilePath 'npm' -Arguments @('test')
     if ($fixtureGate.Stdout.Trim().Length -gt 0) { Write-Host $fixtureGate.Stdout.Trim() }
     Write-Step '现有门禁 2/3：public profile smoke'
     $smokeGate = Invoke-Native -Label 'node tests/unit/public-profile-smoke.mjs' -FilePath 'node' -Arguments @('tests/unit/public-profile-smoke.mjs')
@@ -397,7 +397,7 @@ try {
 
     # ---------------- 5. 按 Git 原始 blob 打包并核对摘要 ----------------
     Write-Step '按已核对 Git 树的原始 blob 在隔离目录打包'
-    $workRoot = Join-Path ([IO.Path]::GetTempPath()) ('dsh-submodel-release-' + [guid]::NewGuid().ToString('N'))
+    $workRoot = Join-Path ([IO.Path]::GetTempPath()) ('dsh-swarm-system-release-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $workRoot | Out-Null
     $packSrc = Join-Path $workRoot 'src'
     $distDir = Join-Path $workRoot 'dist'
@@ -460,12 +460,12 @@ try {
         Write-Warning '未传入 -ExpectedContentSha256：请记录上面的 pack-content-sha256 供人工审阅，再用该值重跑；不带期望值不会推送或打 tag'
     }
 
-    $annotation = "dsh-submodel v$Version`n`npack-content-sha256:$contentSha`ntarball-sha256:$tarballSha"
+    $annotation = "dsh-swarm-system v$Version`n`npack-content-sha256:$contentSha`ntarball-sha256:$tarballSha"
 
     # ---------------- 6. 保存产物与摘要记录（仓库外） ----------------
     if (-not $OutDir) {
         $outLeaf = if ($FromIndex) { $Version + '-staged' } else { $Version }
-        $OutDir = Join-Path ([IO.Path]::GetTempPath()) ('dsh-submodel-release\' + $outLeaf)
+        $OutDir = Join-Path ([IO.Path]::GetTempPath()) ('dsh-swarm-system-release\' + $outLeaf)
     }
     Assert-OutDirOutsideRepo $repoRoot
     New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
@@ -477,7 +477,7 @@ try {
         "candidate-source: head-commit $headSha"
     }
     $summaryLines = @()
-    $summaryLines += "dsh-submodel v$Version"
+    $summaryLines += "dsh-swarm-system v$Version"
     $summaryLines += $sourceLine
     $summaryLines += "pack-content-sha256: $contentSha"
     $summaryLines += "tarball-sha256: $tarballSha"
@@ -496,11 +496,11 @@ try {
         if (-not $ExpectedContentSha256) {
             throw '发布前必须传入 -ExpectedContentSha256'
         }
-        $tag = "v$Version"
+        $tag = "swarm-system-v$Version"
         # npm registry 可用性预检用 npm 自己的网络栈：部分网络到 registry.npmjs.org 的 IPv6
         # 不可达时，PowerShell 的 HttpClient 会一直等到超时，而 npm CLI 会正常回退 IPv4。
-        $npmProbe = Invoke-Native -Label "npm view dsh-submodel@$Version" -FilePath 'npm' `
-            -Arguments @('view', "dsh-submodel@$Version", 'version', '--json') -AllowFailure
+        $npmProbe = Invoke-Native -Label "npm view dsh-swarm-system@$Version" -FilePath 'npm' `
+            -Arguments @('view', "dsh-swarm-system@$Version", 'version', '--json') -AllowFailure
         $probeOutput = "$($npmProbe.Stdout)`n$($npmProbe.Stderr)"
         if ($npmProbe.ExitCode -eq 0) {
             throw "npm 版本已存在（npm view 返回了版本），未打标签或推送。"
@@ -508,7 +508,7 @@ try {
         if ($probeOutput -notmatch 'E404') {
             throw '无法核实 npm 发布目标是否可用（npm view 未返回 E404），未打标签或推送。'
         }
-        Write-Host "npm 预检：dsh-submodel@$Version 尚不存在，可以发布"
+        Write-Host "npm 预检：dsh-swarm-system@$Version 尚不存在，可以发布"
         $localTag = Invoke-Git "rev-parse tag $tag" @('rev-parse', '-q', '--verify', "refs/tags/$tag") -AllowFailure
         if ($localTag.ExitCode -eq 0) {
             throw "本地已存在 tag $tag，不覆盖旧 tag；如为上次失败残留，请人工确认后 git tag -d $tag"

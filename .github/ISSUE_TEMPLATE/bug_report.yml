@@ -9,7 +9,7 @@ body:
         ## 先做两件事
 
         1. **先看 README 的「故障排查」一节。** 那几条报错（`child LLM route "…" is not allowed for this Session`、
-           看不到 `configure_submodel`、`原生 subagent 未暴露 provider/model`）多数是宿主授权或 profile 的问题，
+           看不到 `configure_swarm_system`、`原生 subagent 未暴露 provider/model`）多数是宿主授权或 profile 的问题，
            表里已经写了怎么处理。
         2. **下面的内容请脱敏。** 不要贴 API Key、令牌、内网地址；真实渠道名和模型名用
            `your-provider` / `your-model` 代替即可，脱敏不影响定位问题。
@@ -19,7 +19,7 @@ body:
     attributes:
       label: 怎么装的
       options:
-        - dsh plugin add dsh-submodel（npm）
+        - dsh plugin add dsh-swarm-system（npm）
         - 从源码 / 本地路径安装
         - 其他 / 不确定
     validations:
@@ -37,7 +37,7 @@ body:
   - type: input
     id: plugin-version
     attributes:
-      label: dsh-submodel 版本
+      label: dsh-swarm-system 版本
       description: npm 包版本；从源码装的写 commit。
       placeholder: "0.2.0"
     validations:
@@ -50,7 +50,7 @@ body:
       description: 这张表决定先看哪里，选错一格会走很多弯路。
       options:
         - 安装 / 启动阶段（插件没被加载）
-        - 配置阶段（configure_submodel 或手写 YAML）
+        - 配置阶段（configure_swarm_system 或手写 YAML）
         - 派工阶段（调用 delegate_task 报错或派错目标）
         - 行为不符（能跑，但策略判断和文档说的不一样）
         - 其他
@@ -60,13 +60,13 @@ body:
   - type: textarea
     id: config
     attributes:
-      label: profile 补丁里的 submodel 配置（脱敏后）
+      label: profile 补丁里的 swarm-system 配置（脱敏后）
       description: |
-        profile 补丁（`cordis.patch.yml`，路径与格式见 README「方式 B」）里与 `submodel` 相关的条目。
+        profile 补丁（`cordis.patch.yml`，路径与格式见 README「方式 B」）里与 `swarm-system` 相关的条目。
         宿主授权（`subagent-model-selection-settings` 的 allowedModels）也请一并贴出并脱敏。
       render: yaml
       placeholder: |
-        - id: submodel
+        - id: swarm-system
           config:
             executor:
               provider: your-provider

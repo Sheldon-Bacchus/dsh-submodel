@@ -30,8 +30,8 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 
 const EXPECTED = {
-  name: 'dsh-submodel',
-  version: '1.3.1',
+  name: 'dsh-swarm-system',
+  version: '1.0.0-rc.1',
   main: 'lib/index.js',
   type: 'module',
   bundlePatch: './cordis.patch.yml',
@@ -57,6 +57,12 @@ const ALLOWED_FILES = [
   'lib/team-fit.js',
   'lib/config.js',
   'lib/watchdog.js',
+  'lib/approval.js',
+  'lib/capacity-ledger.js',
+  'lib/cards.js',
+  'lib/profile-adapter.js',
+  'lib/quota-board.js',
+  'lib/strike-tracker.js',
   'client.js',
   'locale/en.json',
   'locale/zh.json',
@@ -467,10 +473,24 @@ function verifyManifest(manifest, fileMap, errors) {
     errors.push({ category: 'manifest', message: 'peerDependencies 必须保留 @deepseek-ai/schemastery' });
   }
 
-  // cordis.patch.yml：保持单行 submodel 装载（计划 §5）。
+  // cordis.patch.yml：保持单行 swarm-system 装载与 dsh-swarm-system 包名。
   const patch = fileMap.get('cordis.patch.yml').toString('utf8');
-  if (!/(^|\n)\s*-\s*id:\s*submodel\s*$/m.test(patch)) {
-    errors.push({ category: 'manifest', path: 'cordis.patch.yml', message: '插件补丁缺少单行 submodel 装载' });
+  if (!/(^|\n)\s*-\s*id:\s*swarm-system\s*$/m.test(patch)) {
+    errors.push({ category: 'manifest', path: 'cordis.patch.yml', message: '插件补丁缺少单行 swarm-system 装载' });
+  }
+  if (!/(^|\n)\s*name:\s*['"]?dsh-swarm-system['"]?\s*$/m.test(patch)) {
+    errors.push({ category: 'manifest', path: 'cordis.patch.yml', message: '插件补丁缺少 name: dsh-swarm-system' });
+  }
+  const expectedRepoUrl = 'git+https://github.com/Sheldon-Bacchus/swarm-system.git';
+  if (manifest.repository?.url !== expectedRepoUrl) {
+    errors.push({ category: 'manifest', message: `repository.url 应为 ${expectedRepoUrl}，实际为 ${safeLabel(manifest.repository?.url)}` });
+  }
+  if (manifest.license !== 'MIT') {
+    errors.push({ category: 'manifest', message: `license 应为 MIT，实际为 ${safeLabel(manifest.license)}` });
+  }
+  const licenseText = fileMap.get('LICENSE').toString('utf8');
+  if (!licenseText.includes('angel291592') || !licenseText.includes('Sheldon-Bacchus')) {
+    errors.push({ category: 'manifest', path: 'LICENSE', message: 'LICENSE 须保留上游 angel291592 与衍生 Sheldon-Bacchus 版权声明' });
   }
   if (/model-routing/.test(patch)) {
     errors.push({ category: 'manifest', path: 'cordis.patch.yml', message: '插件补丁仍含旧 model-routing 入口' });

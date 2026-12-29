@@ -2,6 +2,13 @@
 
 本包是作者自建路由插件策略层的公版化产物；公开名定为 `dsh-submodel`。
 
+## 1.0.0-rc.1
+
+- Independent Swarm System package identity: npm `dsh-swarm-system`, Cordis/settings id `swarm-system`, client bundle `dsh-swarm-system`, sidebar/main slot `swarm-system-settings`, i18n namespace `swarm-system.settings`, setup tool `configure_swarm_system`, watchdog notice source `dsh-swarm-system-watchdog`, release tag prefix `swarm-system-v*`.
+- Unified five-tier model pool (`fast` / `work` / `check` / `think` / `rescue`), 9 built-in roles with optional `defaultTier`, team card zero-activation previews, four-axis protection, one-shot `approvalRef`, read-only `quota-board` adapter, 2-strike tracker, runtime wiring, and drag-and-drop pool reordering.
+- Updated `scripts/verify-package.mjs` and `.github/workflows/release.yml` pack allowlist from 16 to 22 files (adding the 6 new `lib/*.js` modules) and wired full `npm test` into CI and release workflows.
+- Based on `angel291592/dsh-submodel` (MIT). Separate-profile coexistence only; no automatic import or alias for legacy `submodel` keys.
+
 ## Unreleased
 
 **专家角色与 5 档思考强度保护（Phase 1–4 已实现，L2 离线验证通过；未执行 L3 真实宿主 UI / 实机会话验收）。** 不修改 `package.json` 版本号。

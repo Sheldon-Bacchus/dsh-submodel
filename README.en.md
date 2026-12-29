@@ -2,7 +2,7 @@
 
 **Subagent routing for DeepSeek Harness (DSH). Set different models for checkable work, expert review, and rescue.**
 
-Based on [angel291592/dsh-submodel](https://github.com/angel291592/dsh-submodel). The GitHub project is **Swarm System**; the npm package is still `dsh-submodel` and the Cordis plugin ID is still `submodel`.
+Based on [angel291592/dsh-submodel](https://github.com/angel291592/dsh-submodel) (MIT). The GitHub project is **Swarm System**; the independent package name is `dsh-swarm-system` (`1.0.0-rc.1`, not yet published to npm), and the Cordis plugin ID is `swarm-system` (separate-profile coexistence with `dsh-submodel` only; no automatic import or legacy key alias).
 
 **Unreleased development preview:** The unified model pool has five tiers — `edge-fast`, `core-low`, `core-mid`, `core-high`, and `edge-rescue` — separate from the five reasoning effort levels. Nine roles are built in. Team cards preview task dependencies and write-scope conflicts without dispatching work. First dispatch checks verified quota signals and needs explicit approval for protected targets. The watchdog does not automatically move up a tier or use rescue. Two confirmed failures set the 2-strike escalation flag; timeouts and missing receipts do not count. Offline verification (L2) passed; **the live host settings page and real conversations have not been tested (L3)**. The two-group settings and screenshots below show the existing npm version, not the new UI.
 
@@ -14,13 +14,13 @@ Based on [angel291592/dsh-submodel](https://github.com/angel291592/dsh-submodel)
 
 [中文](README.md) | **English**
 
-One-line install: `dsh plugin --profile <your-profile> add dsh-submodel`
+One-line install: `dsh plugin --profile <your-profile> add dsh-swarm-system`
 
-![Released dsh-submodel: pick DSH subagent models by strength](https://raw.githubusercontent.com/Sheldon-Bacchus/swarm-system/main/assets/hero.svg)
+![Released dsh-swarm-system: pick DSH subagent models by strength](https://raw.githubusercontent.com/Sheldon-Bacchus/swarm-system/main/assets/hero.svg)
 
-[![npm version](https://img.shields.io/npm/v/dsh-submodel.svg)](https://www.npmjs.com/package/dsh-submodel)
-[![npm downloads](https://img.shields.io/npm/dm/dsh-submodel.svg)](https://www.npmjs.com/package/dsh-submodel)
-[![license](https://img.shields.io/npm/l/dsh-submodel.svg)](https://github.com/Sheldon-Bacchus/swarm-system/blob/main/LICENSE)
+[![npm version](https://img.shields.io/npm/v/dsh-swarm-system.svg)](https://www.npmjs.com/package/dsh-swarm-system)
+[![npm downloads](https://img.shields.io/npm/dm/dsh-swarm-system.svg)](https://www.npmjs.com/package/dsh-swarm-system)
+[![license](https://img.shields.io/npm/l/dsh-swarm-system.svg)](https://github.com/Sheldon-Bacchus/swarm-system/blob/main/LICENSE)
 [![DSH >=0.2.2-rc.5](https://img.shields.io/badge/DSH-0.2.2--rc.5%20or%20later-4d6bfe.svg)](#compatibility)
 [![ci](https://github.com/Sheldon-Bacchus/swarm-system/actions/workflows/ci.yml/badge.svg)](https://github.com/Sheldon-Bacchus/swarm-system/actions/workflows/ci.yml)
 
@@ -57,7 +57,7 @@ One-line install: `dsh plugin --profile <your-profile> add dsh-submodel`
 ## Install
 
 ```bash
-dsh plugin --profile <your-profile> add dsh-submodel   # 1. install
+dsh plugin --profile <your-profile> add dsh-swarm-system   # 1. install
 dsh --profile <your-profile>                           # 2. start (restart the profile after adding)
 # 3. Open Plugins → Subagent model settings. Set up your providers in DSH first.
 ```
@@ -114,12 +114,12 @@ plugin configuration.
 
 ![Delegation models: order both groups, add purpose notes and set a default reasoning effort; model and channel names are blurred](https://raw.githubusercontent.com/Sheldon-Bacchus/swarm-system/main/assets/screenshot-models.png)
 
-**First-run wizard:** call `configure_submodel` from a top-level agent with `autoConfigure` on and no execution model configured. It asks for the execution and expert models once, then writes both the plugin settings and the host authorization; the result says which write did not go through. Saving an execution model hides the wizard.
+**First-run wizard:** call `configure_swarm_system` from a top-level agent with `autoConfigure` on and no execution model configured. It asks for the execution and expert models once, then writes both the plugin settings and the host authorization; the result says which write did not go through. Saving an execution model hides the wizard.
 
-**Without the settings page:** add or update the `submodel` entry in your profile patch. Keep any other fields in that entry. If the host cannot show question cards, the wizard explains how to configure preferences and authorization manually.
+**Without the settings page:** add or update the `swarm-system` entry in your profile patch. Keep any other fields in that entry. If the host cannot show question cards, the wizard explains how to configure preferences and authorization manually.
 
 ```yaml
-- id: submodel
+- id: swarm-system
   config:
     modelGroups:
       executors:
@@ -137,7 +137,7 @@ Full field reference:
 | Field | Default | Description |
 |---|---|---|
 | `enabled` | `true` | Master switch; when `false`, only an empty prompt section is registered and no tools/guards are installed |
-| `autoConfigure` | `true` | Whether to register the `configure_submodel` wizard for first-run setup (visible only for a top-level agent whose `executor` is not configured); turn it off to configure everything manually |
+| `autoConfigure` | `true` | Whether to register the `configure_swarm_system` wizard for first-run setup (visible only for a top-level agent whose `executor` is not configured); turn it off to configure everything manually |
 | `preset` | `standard` | Only applies to that composition |
 | `teamFit.enabled` | `true` | Team formation self-check section (0.3.0+): on by default; needs the master `enabled` switch to be `true` as well, plus the official Agent Teams plugin; visible only to the top-level main model of the target preset — see below. Set it explicitly to `false` to turn off only this section |
 | `modelGroups` | `legacy` (use previous settings) | Ordered `executors` and `experts` lists. Each entry is `{provider, model, note?, reasoningEffort?}`. Pairs may not repeat within a group. Every model can have a default reasoning effort: it applies when a delegation names no effort and when switching lands on that model; empty leaves it to the model, and an effort named in the call wins |
@@ -270,7 +270,7 @@ ordering API, only this section is skipped; other features keep working.
 To turn off only the team formation self-check, set `false` explicitly in the profile patch:
 
 ```yaml
-- id: submodel
+- id: swarm-system
   config:
     teamFit:
       enabled: false
@@ -302,9 +302,9 @@ Since 1.0.0, releases follow [semantic versioning](https://semver.org/): 1.x kee
 | `0.3.0-rc.2` | Aligned item by item against the installed release source with compatibility branches for old and new hosts (section fields, per-step tool visibility, wizard gating, nested delegation, watchdog failover, settings model catalog); offline gates pass. For desktop loading, see the verification on the later patch in the `0.3.0-rc.3` row |
 | `0.3.0-rc.3` | An isolated check installed the real `0.3.0-rc.3` host and booted Web successfully: the composed config included this plugin, the Web host served the plugin's client module, and the boot log had no plugin errors. At review time the running `0.3.0-rc.3` Desktop had 1.2.3 enabled: its config schema was recognized, the settings-page slot was active, and `delegate_task` and `list_subagent_models` were available in that session. Offline gates passed; model-consuming delegation, watchdog automatic failover and settings-page save interactions were not re-run on that release |
 | `0.3.0-rc.4` | At review time aligned with npm `latest` / `next` and the local Desktop. A file-by-file comparison of the 17 directly relevant host packages across `rc.3` → `rc.4` found identical runtime code; only versions or dependency references in `package.json` changed, so this plugin needs no new interface adaptation. An isolated `verify` passed: the real `@deepseek-ai/dsh@0.3.0-rc.4` host installed this repository's 1.3.1, the composed config included the plugin, the installed version matched the source, source syntax checks passed, Web served the plugin's client module, and boot logged no plugin errors. A separate isolated Web smoke sent three messages to a real conversational model: the first visible reply to a new task started with the visible self-check line, a same-task follow-up did not repeat it, and a new task in the same session emitted it again. This does not cover every model or re-evaluation after new facts in long conversations. Offline gates pass |
-| `0.3.0-rc.5` (current default test version) | Aligned with npm `next` and the local Desktop (at review time npm `latest` was still `0.3.0-rc.4`). A file-by-file comparison of the npm-installed rc.4 host (388 `@deepseek-ai/*` packages) with the local rc.5 installation (391 packages, including 3 desktop-only packages) found the host services, tools, subagent, and settings interfaces called by this plugin unchanged at runtime; `dsh-client-ui-plugin-manager` and `dsh-client-remote-connection` differed only in CSS class-name hashes. The remaining differences were version or build identifiers, the pwsh parameter declaration, shell-card detection of background-job markers, and unrelated optional features, so no new interface adaptation is needed. An isolated `verify` passed: the real `@deepseek-ai/dsh@0.3.0-rc.5` host installed this repository's 1.3.1, the composed config included the plugin, the installed version matched the source, source syntax checks passed, Web served the plugin's client module, and boot logged no plugin errors. Offline gates pass (fixture 180, smoke 10, Python 7). At review time the running rc.5 Desktop had `dsh-submodel@1.3.1` enabled, and the current session exposed `delegate_task` and `list_subagent_models`. Model-consuming delegation, watchdog automatic failover and settings-page save interactions were not re-run on rc.5. |
+| `0.3.0-rc.5` (current default test version) | Aligned with npm `next` and the local Desktop (at review time npm `latest` was still `0.3.0-rc.4`). A file-by-file comparison of the npm-installed rc.4 host (388 `@deepseek-ai/*` packages) with the local rc.5 installation (391 packages, including 3 desktop-only packages) found the host services, tools, subagent, and settings interfaces called by this plugin unchanged at runtime; `dsh-client-ui-plugin-manager` and `dsh-client-remote-connection` differed only in CSS class-name hashes. The remaining differences were version or build identifiers, the pwsh parameter declaration, shell-card detection of background-job markers, and unrelated optional features, so no new interface adaptation is needed. An isolated `verify` passed: the real `@deepseek-ai/dsh@0.3.0-rc.5` host installed this repository's 1.3.1, the composed config included the plugin, the installed version matched the source, source syntax checks passed, Web served the plugin's client module, and boot logged no plugin errors. Offline gates pass (fixture 180, smoke 10, Python 7). At review time the running rc.5 Desktop had `dsh-swarm-system@1.3.1` enabled, and the current session exposed `delegate_task` and `list_subagent_models`. Model-consuming delegation, watchdog automatic failover and settings-page save interactions were not re-run on rc.5. |
 | Other versions above `0.2.2-rc.5` (including 0.3.x and later) | Declared compatible with **no upper bound**; newer releases are allowed and install by default. Not verified release by release; tighten only if a host interface actually breaks |
-| `0.2.2-rc.1`–`rc.4` | Below the minimum: install `dsh-submodel@0.3.0` for these hosts, or upgrade DSH |
+| `0.2.2-rc.1`–`rc.4` | Below the minimum: install `dsh-swarm-system@0.3.0` for these hosts, or upgrade DSH |
 
 ## Troubleshooting
 
@@ -331,7 +331,7 @@ Since 1.0.0, releases follow [semantic versioning](https://semver.org/): 1.x kee
 ## Rollback
 
 ```bash
-dsh plugin --profile <your-profile> remove dsh-submodel
+dsh plugin --profile <your-profile> remove dsh-swarm-system
 ```
 
 Disabling or removing the plugin does not revoke host authorization. Restore the previous list in Subagent settings if needed. When switching back to a previous plugin, disable the new one first, restore the backed-up entry and profile settings, then restart and open a new conversation to confirm only one delegation policy is active.
@@ -410,7 +410,7 @@ machine or in the repository:
 3. For an approved release, use a clean `main` with the reviewed commit. Run `pwsh scripts/release.ps1 <version> -ExpectedContentSha256 <content digest> -Publish` to check the content and push only that commit and an annotated tag carrying the digest.
 4. The [release workflow](.github/workflows/release.yml) repacks the pinned commit, verifies the same content digest, and publishes the checked archive. It then downloads the exact version to verify it and updates the GitHub Release.
 
-Before releasing from this repository, a maintainer of the `dsh-submodel` npm package must configure its
+Before releasing from this repository, a maintainer of the `dsh-swarm-system` npm package must configure its
 Trusted Publisher (repository `Sheldon-Bacchus/swarm-system`, workflow `release.yml`, allow Direct publish).
 The local release script also requires Git's `origin` to point to that repository.
 

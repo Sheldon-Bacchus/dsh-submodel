@@ -72,7 +72,7 @@ const previewSlot = (slot) => resolveUnifiedDelegation(
   { nowMs, profileMap: quotaBoard.profiles, authorizationView: authAllowed, policyOnly: true },
 );
 
-console.log('=== dsh-submodel 统一五档真机制 MVP Quickstart ===');
+console.log('=== dsh-swarm-system 统一五档真机制 MVP Quickstart ===');
 console.log('五档名称:', MODEL_TIERS.map(t => `${TIER_LABELS[t].zh}(${t})`).join(' / '));
 console.log('Snapshot revision:', snapshot.revision);
 console.log('内置角色:', DEFAULT_EXPERT_ROLES.map(r => `${r.id}(${r.defaultEffort})`).join(', '));
