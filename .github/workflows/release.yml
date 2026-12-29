@@ -86,6 +86,8 @@ jobs:
             echo "tag 提交不在 origin/main 上，停止发布：$COMMIT" >&2
             exit 1
           fi
+          # 切换到 tag 前保留工作流 ref 的独立校验器，兼容不支持版本参数的旧 tag。
+          install -m 600 -- scripts/verify-package.mjs "$RUNNER_TEMP/workflow-verify-package.mjs"
           git checkout --detach "$COMMIT"
           if [ -n "$(git status --porcelain)" ]; then
             echo '检出 tag 提交后工作区不干净' >&2
@@ -158,6 +160,7 @@ jobs:
         env:
           COMMIT: ${{ steps.tag.outputs.commit }}
           CONTENT_SHA: ${{ steps.tag.outputs.content_sha }}
+          VERSION: ${{ steps.tag.outputs.version }}
         run: |
           set -euo pipefail
           PKG_DIR="$RUNNER_TEMP/pkg-src"
@@ -183,9 +186,16 @@ jobs:
           fi
           TGZ="$(ls -1 "$DIST_DIR"/*.tgz | head -n 1)"
 
-          node scripts/verify-package.mjs "$TGZ" --expect-content-sha256 "$CONTENT_SHA"
+          # 只在帮助命令成功、且未声明版本参数时回退；实际校验出错仍然停止发布。
+          VERIFIER=scripts/verify-package.mjs
+          VERIFIER_HELP="$(node "$VERIFIER" --help)"
+          if ! grep -Fq -- '[--expect-version ' <<< "$VERIFIER_HELP"; then
+            VERIFIER="$RUNNER_TEMP/workflow-verify-package.mjs"
+          fi
+          node "$VERIFIER" "$TGZ" --expect-content-sha256 "$CONTENT_SHA" --expect-version "$VERSION"
           sha256sum "$TGZ"
           echo "tgz=$TGZ" >> "$GITHUB_OUTPUT"
+          echo "verifier=$VERIFIER" >> "$GITHUB_OUTPUT"
 
       - name: 检查发布目标是否已被占用
         env:
@@ -217,6 +227,7 @@ jobs:
         env:
           VERSION: ${{ steps.tag.outputs.version }}
           CONTENT_SHA: ${{ steps.tag.outputs.content_sha }}
+          VERIFIER: ${{ steps.package.outputs.verifier }}
         run: |
           set -euo pipefail
           REG_DIR="$RUNNER_TEMP/registry"
@@ -232,7 +243,7 @@ jobs:
                 echo 'registry 下载没有生成包文件' >&2
                 exit 1
               fi
-              node scripts/verify-package.mjs "$REG_TGZ" --expect-content-sha256 "$CONTENT_SHA"
+              node "$VERIFIER" "$REG_TGZ" --expect-content-sha256 "$CONTENT_SHA" --expect-version "$VERSION"
               echo "registry 上的 dsh-swarm-system@$VERSION 与 tag 注解内容摘要一致"
               exit 0
             fi
@@ -279,3 +290,7 @@ jobs:
             gh release create "$TAG" --title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md" --verify-tag
           fi
           echo "已同步 GitHub Release $TAG"
+
+      - name: 清理工作流校验器副本
+        if: ${{ always() }}
+        run: rm -f -- "$RUNNER_TEMP/workflow-verify-package.mjs"
