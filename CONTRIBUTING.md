@@ -7,7 +7,7 @@
 
 ## 先看边界
 
-`dsh-submodel` 只做一件事：给官方 `subagent` 配一套可复用的默认派工策略，
+`dsh-swarm-system` 只做一件事：给官方 `subagent` 配一套可复用的默认派工策略，
 并提供统一的委派入口 `delegate_task`。以下不属于本项目范围，提之前请先确认：
 
 - 新建 provider 体系、或让插件自带 API Key——它只读你已经配好的渠道与模型；

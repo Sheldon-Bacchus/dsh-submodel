@@ -1,4 +1,4 @@
-"""dsh-submodel 策略包 —— 常驻回归测试（stdlib unittest 驱动）。
+"""dsh-swarm-system 策略包 —— 常驻回归测试（stdlib unittest 驱动）。
 
 存在理由（为什么不是一次性脚本）：
 本模块的规则是**跨文件不变量**——模型 ID 的 Flash 后缀判定、四类路由分支、子代递归边界、
@@ -135,9 +135,9 @@ class PackageShapeTests(unittest.TestCase):
                 self.assertTrue((PLUGIN_LIB / filename).is_file(), msg=f"missing {filename}")
 
     def test_package_entry_points_at_index(self) -> None:
-        """package.json 必须指向 lib/index.js，且包名是 dsh-submodel。"""
+        """package.json 必须指向 lib/index.js，且包名是 dsh-swarm-system。"""
         package = json.loads((MODULE_ROOT / "package.json").read_text(encoding="utf-8"))
-        self.assertEqual(package.get("name"), "dsh-submodel")
+        self.assertEqual(package.get("name"), "dsh-swarm-system")
         self.assertEqual(package.get("main"), "lib/index.js")
         self.assertTrue((MODULE_ROOT / "lib" / "index.js").is_file(), msg="lib/index.js must exist")
 

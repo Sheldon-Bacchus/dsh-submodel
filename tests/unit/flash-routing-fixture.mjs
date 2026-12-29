@@ -846,7 +846,7 @@ await check('describeInnerFailure: 新旧未授权路由文案都追加修复提
   ]) {
     const text = delegation.describeInnerFailure({ isError: true, error: { message } });
     assert(text.includes(message), `必须保留宿主原文：${message}`);
-    assert(text.includes('hint:') && text.includes('allowedModels') && text.includes('configure_submodel'),
+    assert(text.includes('hint:') && text.includes('allowedModels') && text.includes('configure_swarm_system'),
       `未授权路由必须追加修复提示：${message}`);
   }
 });
@@ -1419,7 +1419,7 @@ await check('index.js Config: 默认值（enabled=true、preset=standard、execu
 });
 await check('index.js 导入无副作用，且导出 apply/name/inject', () => {
   assert(typeof entry.apply === 'function');
-  assert(entry.name === 'dsh-submodel');
+  assert(entry.name === 'dsh-swarm-system');
   assertEqual(entry.inject, ['tools', 'systemPrompt']);
 });
 await check('policy 常量与 plan 一致', () => {
@@ -1842,7 +1842,7 @@ await check('子代 guard：对禁止工具返回字符串理由（不是抛异�
   candidate.ctx = makeAgentCtx({ get: fakeCtx.get, tools, on: () => () => {}, disposedRegistrations });
   entry.apply(fakeCtx, entry.Config({ enabled: true, executor: EXECUTOR }));
   await new Promise((r) => setTimeout(r, 50));
-  assertEqual(registered, [], '子代不注册 delegate_task / configure_submodel');
+  assertEqual(registered, [], '子代不注册 delegate_task / configure_swarm_system');
   assert(guards.length >= 1, '子代也必须装角色 guard');
   const reasons = [];
   for (const g of guards) {
@@ -2402,7 +2402,7 @@ await check('apply fail-fast: list_subagent_models 不可见时 info 一次且�
 
 // ── 11. 自动配置向导：纯函数层 + 假 ctx 接线（plan §2.4/§4.5）────────────────────
 // 覆盖三块：候选排序/分组、三问结构、回答解析、两处配置合并；再用假 ctx 跑完整
-// entry.apply → configure_submodel.execute 接线（写两处/降级/权限/注册门控）。
+// entry.apply → configure_swarm_system.execute 接线（写两处/降级/权限/注册门控）。
 const SETUP_PACK = [
   { provider: 'prov-plain', model: 'plain-model', name: 'Plain Model', description: 'cheap flash mini fast' },
   { provider: 'prov-strong', model: 'strong-pro', name: 'Strong Pro' },
@@ -2660,7 +2660,7 @@ await check('composeNextHostConfig: 去重合并、保留原顺序、enabled:tru
 function makeWizardWorld(options = {}) {
   const plugin = { enabled: true, preset: 'standard', ...options.config };
   const host = { enabled: false, allowedModels: options.allowedModels ?? [{ provider: 'existing', model: 'existing-model' }] };
-  const rowMap = new Map([['submodel', { revision: 3, value: plugin }]]);
+  const rowMap = new Map([['swarm-system', { revision: 3, value: plugin }]]);
   if (!options.noHost) rowMap.set(policy.HOST_SELECTION_ENTRY_ID, { revision: 5, value: host });
   const edits = [];
   const asks = [];
@@ -2727,7 +2727,7 @@ await check('向导一次写入偏好与授权：只问两题，按两个修订�
   assert(world.setupEntry.activation.when());
   const result = await world.run();
   assertEqual(world.asks.map(row => row.questions.map(q => q.id)), [['executor', 'experts']], '不再单独问授权');
-  assertEqual(world.edits.map(row => [row.ns, row.expectedRevision]), [[policy.HOST_SELECTION_ENTRY_ID, 5], ['submodel', 3]]);
+  assertEqual(world.edits.map(row => [row.ns, row.expectedRevision]), [[policy.HOST_SELECTION_ENTRY_ID, 5], ['swarm-system', 3]]);
   deepStrictEqual(world.plugin.modelGroups.executors, [{ provider: 'prov-eco', model: 'eco-flash', reasoningEffort: '', note: '' }]);
   assert(!Object.hasOwn(world.plugin, 'executor'), 'the wizard writes only the new group setting');
   assertEqual(world.plugin.economyRoutes, [{ model: 'retained' }]);
@@ -2747,12 +2747,12 @@ await check('向导授权冲突、缺行或拒绝后，偏好仍保存并报告'
     const result = await world.run();
     assert(result.includes('已保存模型选择') && result.includes('授权未写入'), `实际: ${result}`);
     assert(!result.includes('private rejection'));
-    assertEqual(world.edits.map(row => row.ns), ['submodel']);
+    assertEqual(world.edits.map(row => row.ns), ['swarm-system']);
   }
 });
 
 await check('向导偏好冲突保留已成功的授权，并说明实际结果', async () => {
-  const world = makeWizardWorld({ conflictDuringAsk: ['submodel'] });
+  const world = makeWizardWorld({ conflictDuringAsk: ['swarm-system'] });
   const result = await world.run();
   assert(result.includes('已在别处更新') && result.includes('已保存授权'));
   assertEqual(world.edits.map(row => row.ns), [policy.HOST_SELECTION_ENTRY_ID]);
@@ -3058,7 +3058,7 @@ await check('看护预算提醒只注入一次，超时只提示人工；并发�
     assertEqual(run.child.notices.length, 0);
     await flush();
     assertEqual(run.child.notices.length, 1);
-    assertEqual(run.child.notices[0].source.kind, 'dsh-submodel-watchdog');
+    assertEqual(run.child.notices[0].source.kind, 'dsh-swarm-system-watchdog');
     if (options.follow) world.emit('agent/inbox/inserted', { agent: run.child, message: { id: 'follow', source: { kind: 'user' } } });
     world.advance(1000);
     assertEqual(world.parentMessages.length, options.mode === 'stop' && !options.follow ? 1 : 0);
@@ -3105,7 +3105,7 @@ await check('看护同名歧义、缺 start、缺 end 与关闭动作可清理',
   const active = world.begin('active');
   assert(active);
   world.config.watchdog.mode = 'off';
-  world.emit('settings/document-updated', 'submodel');
+  world.emit('settings/document-updated', 'swarm-system');
   assertEqual(world.calls.length, 0);
   world.assertClean();
 });
@@ -3172,7 +3172,7 @@ await check('取消看护不会中止已经受理的备选启动信号', async (
   assert(replacement !== undefined);
   assertEqual(world.calls.length, 1);
   world.config.watchdog.mode = 'off';
-  world.emit('settings/document-updated', 'submodel');
+  world.emit('settings/document-updated', 'swarm-system');
   assertEqual(world.calls[0].signal.aborted, false);
   world.assertClean();
 });
@@ -3458,7 +3458,7 @@ await check('入口：宿主没有 getSectionOrder 时不抛，仅跳过自检�
   assertEqual(legacyHost.register({ enabled: true }).map((section) => section.name), ['tool:model-routing']);
   assertEqual(
     legacyHost.warnings,
-    ['dsh-submodel: 当前宿主不支持团队策略段排序，团队队形自检段未注册'],
+    ['dsh-swarm-system: 当前宿主不支持团队策略段排序，团队队形自检段未注册'],
   );
 });
 await check('入口：顺序查询抛错、TEAM_POLICY 缺失或顺序非有限数值时同样跳过且不抛', () => {
@@ -4512,8 +4512,8 @@ const P2X_SNAP = config.routingSnapshot({
   modelGroups: P1_GROUPS, texts: {},
 });
 const P2X_PARENT = { provider: 'synthetic-main', model: 'example-main' };
-const P2X_DELEGATE_LOG = 'dsh-submodel: delegate_task attribution ';
-const P2X_WATCHDOG_LOG = 'dsh-submodel: watchdog reroute attribution ';
+const P2X_DELEGATE_LOG = 'dsh-swarm-system: delegate_task attribution ';
+const P2X_WATCHDOG_LOG = 'dsh-swarm-system: watchdog reroute attribution ';
 const P2X_GROUPS = {
   executors: [{ provider: 'synthetic-provider', model: 'example-exec' }],
   experts: [
@@ -5100,7 +5100,7 @@ await check('P1 #4: boss 无角色首派按 executors 可用性选（D-03 A）�
   await none.tool.execute({ prompt: 'TASK' }, p2xExec());
   assertEqual([none.calls[0].parsed.provider, none.calls[0].parsed.model],
     ['synthetic-provider', 'example-down'], '全不可用时必须保留配置原序 fail-open');
-  const warnLine = 'dsh-submodel: delegate_task all candidates marked unavailable, falling back to config order';
+  const warnLine = 'dsh-swarm-system: delegate_task all candidates marked unavailable, falling back to config order';
   assertEqual(none.logs.filter(line => line === warnLine).length, 1, '首派 allUnavailable 必须单次告警，不得静默');
 });
 
@@ -5146,7 +5146,7 @@ await check('P1 #4: 看护 [unknown B, verified C] 分层优先 verified；watch
     'verified 层必须优先于更靠前的 unknown/fallback 候选');
   world.assertClean();
 
-  const warnLine = 'dsh-submodel: watchdog all candidates marked unavailable, falling back to config order';
+  const warnLine = 'dsh-swarm-system: watchdog all candidates marked unavailable, falling back to config order';
   const logs = [];
   const allDown = monitorFixture({
     modelGroups: groups,

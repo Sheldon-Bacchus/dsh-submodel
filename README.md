@@ -2,7 +2,7 @@
 
 **DeepSeek Harness（DSH）的子代理路由插件。为可核验的执行、专家审阅和救援任务分别配置模型。**
 
-基于上游 [angel291592/dsh-submodel](https://github.com/angel291592/dsh-submodel) 开发。GitHub 项目名为 **Swarm System**；npm 包仍叫 `dsh-submodel`，Cordis 插件 ID 仍是 `submodel`。
+基于上游 [angel291592/dsh-submodel](https://github.com/angel291592/dsh-submodel)（MIT）独立演进。GitHub 项目名为 **Swarm System**；新独立包名为 `dsh-swarm-system`（`1.0.0-rc.1`，尚未发布至 npm），Cordis 插件 ID 为 `swarm-system`（仅支持与旧 `dsh-submodel` 隔离 profile 共存，不自动迁移或别名旧键）。
 
 **开发预览（未发布）**：统一模型池分为 `edge-fast`、`core-low`、`core-mid`、`core-high`、`edge-rescue` 五档，独立于模型的五档思考强度。内置九个角色；团队卡可预览任务依赖与写域冲突，不会自动派活。首派会检查可核实的额度信号，受保护目标需要显式授权；看护改派不会自动升档或使用救火档。两次确认失败会触发 2-Strike 升级标记，超时或未收到回执不计入。离线验证已通过（L2），**真实宿主设置页与实机会话验收（L3）尚未执行**。下文的两组设置和截图描述现有 npm 版的用法，不是新版界面。
 
@@ -14,13 +14,13 @@
 
 **中文** | [English](README.en.md)
 
-安装只要一行：`dsh plugin --profile <你的 profile> add dsh-submodel`
+安装只要一行：`dsh plugin --profile <你的 profile> add dsh-swarm-system`
 
-![已发布版 dsh-submodel：按特长给 DSH 子任务选模型](https://raw.githubusercontent.com/Sheldon-Bacchus/swarm-system/main/assets/hero.svg)
+![已发布版 dsh-swarm-system：按特长给 DSH 子任务选模型](https://raw.githubusercontent.com/Sheldon-Bacchus/swarm-system/main/assets/hero.svg)
 
-[![npm version](https://img.shields.io/npm/v/dsh-submodel.svg)](https://www.npmjs.com/package/dsh-submodel)
-[![npm downloads](https://img.shields.io/npm/dm/dsh-submodel.svg)](https://www.npmjs.com/package/dsh-submodel)
-[![license](https://img.shields.io/npm/l/dsh-submodel.svg)](https://github.com/Sheldon-Bacchus/swarm-system/blob/main/LICENSE)
+[![npm version](https://img.shields.io/npm/v/dsh-swarm-system.svg)](https://www.npmjs.com/package/dsh-swarm-system)
+[![npm downloads](https://img.shields.io/npm/dm/dsh-swarm-system.svg)](https://www.npmjs.com/package/dsh-swarm-system)
+[![license](https://img.shields.io/npm/l/dsh-swarm-system.svg)](https://github.com/Sheldon-Bacchus/swarm-system/blob/main/LICENSE)
 [![DSH >=0.2.2-rc.5](https://img.shields.io/badge/DSH-0.2.2--rc.5%20%E8%B5%B7-4d6bfe.svg)](#兼容性)
 [![ci](https://github.com/Sheldon-Bacchus/swarm-system/actions/workflows/ci.yml/badge.svg)](https://github.com/Sheldon-Bacchus/swarm-system/actions/workflows/ci.yml)
 
@@ -57,7 +57,7 @@
 ## 安装
 
 ```bash
-dsh plugin --profile <你的 profile> add dsh-submodel   # 1. 安装
+dsh plugin --profile <你的 profile> add dsh-swarm-system   # 1. 安装
 dsh --profile <你的 profile>                            # 2. 启动（装完插件需重启 profile）
 # 3. 打开「插件 → 派活模型设置」。渠道先在 DSH 配好，再在这里选模型。
 ```
@@ -108,12 +108,12 @@ DSH 原生 `subagent` 默认只允许子代理沿用父会话的路由；要让�
 
 ![派活模型：两组模型各自排序、写用途备注、设默认推理强度；截图中模型与渠道名已模糊处理](https://raw.githubusercontent.com/Sheldon-Bacchus/swarm-system/main/assets/screenshot-models.png)
 
-**首次配置向导**：顶层主代理尚未设置执行模型且 `autoConfigure` 开启时，可调用 `configure_submodel`。向导一次询问执行与专家模型，并把选中的模型一并写入插件设置与「子代理」授权；哪一处没写成，结果里会直接说明。保存执行模型后，向导入口随即隐藏。
+**首次配置向导**：顶层主代理尚未设置执行模型且 `autoConfigure` 开启时，可调用 `configure_swarm_system`。向导一次询问执行与专家模型，并把选中的模型一并写入插件设置与「子代理」授权；哪一处没写成，结果里会直接说明。保存执行模型后，向导入口随即隐藏。
 
-**无设置页时**：在 profile 补丁中添加或更新如下 `submodel` 条目。已有字段一并保留。没有可回答提问卡的客户端时，向导会说明手动配置的两个条目。
+**无设置页时**：在 profile 补丁中添加或更新如下 `swarm-system` 条目。已有字段一并保留。没有可回答提问卡的客户端时，向导会说明手动配置的两个条目。
 
 ```yaml
-- id: submodel
+- id: swarm-system
   config:
     modelGroups:
       executors:
@@ -131,7 +131,7 @@ DSH 原生 `subagent` 默认只允许子代理沿用父会话的路由；要让�
 | 字段 | 默认值 | 说明 |
 |---|---|---|
 | `enabled` | `true` | 总开关；`false` 时只注册一个空段，不装任何工具/guard |
-| `autoConfigure` | `true` | 是否在首次配置时注册 `configure_submodel` 向导（顶层主代理且 `executor` 未配置才可见）；关掉后完全手动配置 |
+| `autoConfigure` | `true` | 是否在首次配置时注册 `configure_swarm_system` 向导（顶层主代理且 `executor` 未配置才可见）；关掉后完全手动配置 |
 | `preset` | `standard` | 只对这个 composition 生效 |
 | `teamFit.enabled` | `true` | 团队队形自检段开关（0.3.0+）：默认开启；需总开关 `enabled` 同时为 `true`、并启用官方 Agent Teams；只对目标 preset 的顶层主代理显示，详见下文。显式设为 `false` 可单独回滚 |
 | `modelGroups` | `legacy`（沿用旧配置） | `executors` 与 `experts` 是两组有序列表，每项 `{provider, model, note?, reasoningEffort?}`。组内不能重复；每个模型都可设默认推理强度：委派未点名档位或自动改派落到该模型时使用，留空交给模型，调用点名的档位优先 |
@@ -249,7 +249,7 @@ DSH 原生 `subagent` 默认只允许子代理沿用父会话的路由；要让�
 如需单独关闭团队队形自检，在 profile 补丁里显式写 `false`：
 
 ```yaml
-- id: submodel
+- id: swarm-system
   config:
     teamFit:
       enabled: false
@@ -281,9 +281,9 @@ DSH 原生 `subagent` 默认只允许子代理沿用父会话的路由；要让�
 | `0.3.0-rc.2` | 按安装版源码逐项对齐并补齐新旧两条兼容分支（section 字段、本步工具可见性、向导门控、嵌套委派、看护改派、设置页模型目录）；离线门禁全绿。真实桌面加载复核见 `0.3.0-rc.3` 行 |
 | `0.3.0-rc.3` | 隔离环境安装真实 `0.3.0-rc.3` 并启动 Web 自检通过：配置合成含本插件、Web 启动提供插件客户端模块、启动日志无插件报错。复核当时运行中的 `0.3.0-rc.3` Desktop 已启用 1.2.3：配置 schema 被识别、设置页挂载点激活，当时会话可见 `delegate_task` 与 `list_subagent_models`。离线门禁全绿；真实模型派活、看护自动改派与设置页保存交互尚未在该版重跑 |
 | `0.3.0-rc.4` | 复核时与 npm 最新 `latest` / `next` 及本机 Desktop 对齐。对 17 个直接相关宿主包做 `rc.3` → `rc.4` 逐文件比对：运行时代码一致，仅 `package.json` 的版本或依赖引用变化，本插件无需新增接口适配。隔离 `verify` 通过：真实 `@deepseek-ai/dsh@0.3.0-rc.4` 环境安装本仓库 1.3.1，配置合成含本插件、版本与源码一致、源码语法检查通过、Web 启动提供插件客户端模块、启动日志无本插件报错。另在隔离 Web 环境用真实对话模型发送 3 条消息：新任务首条可见回复以「队形自检：」开头、同任务追问不重复、同会话新任务再次输出；未覆盖所有模型与长对话中的重判质量。离线门禁全绿。 |
-| `0.3.0-rc.5`（当前默认测试版本） | 与 npm `next` 及本机 Desktop 对齐（复核时 npm `latest` 仍为 `0.3.0-rc.4`）。对 npm 安装的 rc.4 宿主（388 个 `@deepseek-ai/*` 包）与本机 rc.5 安装包（391 个，额外 3 个仅桌面端包）逐文件比对：本插件调用的宿主服务、工具、子代理与设置接口运行时代码一致；`dsh-client-ui-plugin-manager`、`dsh-client-remote-connection` 仅 CSS 类名哈希轮换；其余差异为版本号或构建号、pwsh 参数声明、终端卡片对后台任务标记的识别及无关可选功能，不需要新增接口适配。隔离 `verify` 通过：真实 `@deepseek-ai/dsh@0.3.0-rc.5` 环境安装本仓库 1.3.1，配置合成含本插件、版本与源码一致、源码语法检查通过、Web 启动提供客户端模块、启动日志无本插件报错。离线门禁全绿（fixture 180、smoke 10、Python 7）。复核时运行中的 rc.5 Desktop 已启用 `dsh-submodel@1.3.1`，当前会话可见 `delegate_task` 与 `list_subagent_models`。真实模型派活、看护自动改派与设置页保存交互未在 rc.5 重跑。 |
+| `0.3.0-rc.5`（当前默认测试版本） | 与 npm `next` 及本机 Desktop 对齐（复核时 npm `latest` 仍为 `0.3.0-rc.4`）。对 npm 安装的 rc.4 宿主（388 个 `@deepseek-ai/*` 包）与本机 rc.5 安装包（391 个，额外 3 个仅桌面端包）逐文件比对：本插件调用的宿主服务、工具、子代理与设置接口运行时代码一致；`dsh-client-ui-plugin-manager`、`dsh-client-remote-connection` 仅 CSS 类名哈希轮换；其余差异为版本号或构建号、pwsh 参数声明、终端卡片对后台任务标记的识别及无关可选功能，不需要新增接口适配。隔离 `verify` 通过：真实 `@deepseek-ai/dsh@0.3.0-rc.5` 环境安装本仓库 1.3.1，配置合成含本插件、版本与源码一致、源码语法检查通过、Web 启动提供客户端模块、启动日志无本插件报错。离线门禁全绿（fixture 180、smoke 10、Python 7）。复核时运行中的 rc.5 Desktop 已启用 `dsh-swarm-system@1.3.1`，当前会话可见 `delegate_task` 与 `list_subagent_models`。真实模型派活、看护自动改派与设置页保存交互未在 rc.5 重跑。 |
 | `>0.2.2-rc.5` 的其他版本（含 0.3.x 及以后） | 声明兼容且**不设上限**，新版本默认放行、安装；未逐版验证，若日后宿主接口有破坏性变更再按实测收紧 |
-| `0.2.2-rc.1`–`rc.4` | 低于最低支持版本：可安装 `dsh-submodel@0.3.0`，或升级 DSH |
+| `0.2.2-rc.1`–`rc.4` | 低于最低支持版本：可安装 `dsh-swarm-system@0.3.0`，或升级 DSH |
 
 ## 故障排查
 
@@ -310,7 +310,7 @@ DSH 原生 `subagent` 默认只允许子代理沿用父会话的路由；要让�
 ## 回滚
 
 ```bash
-dsh plugin --profile <你的 profile> remove dsh-submodel
+dsh plugin --profile <你的 profile> remove dsh-swarm-system
 ```
 
 插件停用或移除后，宿主的授权不会自动撤销。需要回退时，在「子代理」设置恢复原来的授权列表。若同时更换了旧插件，先停用新插件，再恢复备份的旧入口和 profile 配置，重启并开新会话确认只剩一个派活策略。
@@ -383,7 +383,7 @@ pwsh scripts/dsh-docker.ps1 verify  # 离线自检：确认插件能在真实 DS
 3. 获准发布后，在干净的 `main` 上准备已审阅的提交，运行 `pwsh scripts/release.ps1 <版本> -ExpectedContentSha256 <包内容摘要> -Publish`。脚本核对候选包后，推送已审阅的提交和包含摘要的注解标签。
 4. [发布工作流](.github/workflows/release.yml) 从该提交重打包，检查同一内容摘要，再发布检查过的文件。随后从 npm 下载精确版本复核，并同步 GitHub Release。
 
-从新仓库发布前，需要由 `dsh-submodel` npm 包的维护者配置 Trusted Publisher（仓库 `Sheldon-Bacchus/swarm-system`、
+从新仓库发布前，需要由 `dsh-swarm-system` npm 包的维护者配置 Trusted Publisher（仓库 `Sheldon-Bacchus/swarm-system`、
 工作流 `release.yml`，并允许 Direct publish）。本地发版脚本要求 Git 的 `origin` 也指向该仓库。
 
 ---

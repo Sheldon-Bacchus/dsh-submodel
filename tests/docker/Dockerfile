@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Dedicated DSH runtime for testing dsh-submodel without touching the dev desktop install.
+# Dedicated DSH runtime for testing dsh-swarm-system without touching the dev desktop install.
 ARG NODE_IMAGE=node:24.22.3-bookworm-slim
 FROM ${NODE_IMAGE}
 

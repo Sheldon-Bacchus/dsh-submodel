@@ -1,7 +1,7 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-  在隔离的 Docker 容器里运行 DSH Web + dsh-submodel，供插件迭代验证使用。
+  在隔离的 Docker 容器里运行 DSH Web + dsh-swarm-system，供插件迭代验证使用。
 
 .DESCRIPTION
   默认把当前仓库作为插件挂载到容器的 /plugin（只读），每个 DSH 版本使用独立的
@@ -25,7 +25,7 @@
   映射到宿主机 127.0.0.1 的 Web 端口，默认 51880。
 
 .PARAMETER PluginSource
-  插件来源：本地插件目录（默认当前仓库根目录）或 npm 安装规格（例如 dsh-submodel@1.3.0）。
+  插件来源：本地插件目录（默认当前仓库根目录）或 npm 安装规格（例如 dsh-swarm-system@1.3.0）。
 
 .PARAMETER NodeImage
   Docker 基础镜像。默认依次使用本机已有的 node:24.22.3-bookworm-slim 或
@@ -64,9 +64,9 @@ $dockerDir = Join-Path $repoRoot 'tests\docker'
 $containerPort = 51880
 if ($Port -lt 1 -or $Port -gt 65535) { throw "端口不合法：$Port" }
 $slug = ($DshVersion -replace '[^0-9A-Za-z]+', '-').Trim('-')
-$imageTag = "dsh-submodel-test:$DshVersion"
-$containerName = "dsh-submodel-test-$slug"
-$volumeName = "dsh-submodel-test-home-$slug"
+$imageTag = "dsh-swarm-system-test:$DshVersion"
+$containerName = "dsh-swarm-system-test-$slug"
+$volumeName = "dsh-swarm-system-test-home-$slug"
 
 function Assert-Docker {
   & docker info *> $null
@@ -116,8 +116,8 @@ function Resolve-PluginSource {
       throw "插件目录缺少 package.json：$resolved"
     }
     $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
-    if ($manifest.name -ne 'dsh-submodel') {
-      throw "插件目录的 package.json name=$($manifest.name)，不是 dsh-submodel。"
+    if ($manifest.name -ne 'dsh-swarm-system') {
+      throw "插件目录的 package.json name=$($manifest.name)，不是 dsh-swarm-system。"
     }
     return [pscustomobject]@{ Kind = 'directory'; Value = $resolved; Spec = '/plugin' }
   }

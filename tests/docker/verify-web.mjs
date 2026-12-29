@@ -39,16 +39,16 @@ if (!html.includes('__ModuleLoader__')) {
   console.error('verify: Web boot payload is missing __ModuleLoader__');
   process.exit(1);
 }
-if (!html.includes('dsh-submodel/client.js')) {
-  console.error('verify: Web boot payload does not include dsh-submodel/client.js');
+if (!html.includes('dsh-swarm-system/client.js')) {
+  console.error('verify: Web boot payload does not include dsh-swarm-system/client.js');
   process.exit(1);
 }
 const err = readFileSync(errFile, 'utf8');
 const pluginErrors = err.split(/\r?\n/).filter((line) =>
-  /dsh-submodel/i.test(line) && /error|failed|cannot|exception/i.test(line));
+  /dsh-swarm-system/i.test(line) && /error|failed|cannot|exception/i.test(line));
 if (pluginErrors.length > 0) {
-  console.error('verify: dsh-submodel errors were logged during boot');
+  console.error('verify: dsh-swarm-system errors were logged during boot');
   console.error(pluginErrors.join('\n'));
   process.exit(1);
 }
-console.log('verify: Web boot succeeded and includes dsh-submodel/client.js');
+console.log('verify: Web boot succeeded and includes dsh-swarm-system/client.js');

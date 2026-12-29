@@ -1,8 +1,8 @@
 window.__ModuleLoader__.load({
-  id: 'dsh-submodel',
+  id: 'dsh-swarm-system',
   factory(require) {
     const { createElement: element, useEffect, useId, useRef, useState, useSyncExternalStore } = require('react');
-    const namespace = 'submodel.settings';
+    const namespace = 'swarm-system.settings';
     // Mirrors lib/config.js (kept in-file so client.js loads standalone); public-profile-smoke.mjs asserts the parity.
     const UI_EFFORT_TIERS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
     const UI_ROLE_ID_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/;
@@ -382,147 +382,147 @@ window.__ModuleLoader__.load({
       },
     };
     const style = `
-      .submodel-settings {container-type:inline-size;display:grid;gap:20px;min-width:0;color:var(--dsw-alias-label-primary);font:inherit;font-size:14px;line-height:1.5}
-      .submodel-settings [hidden] {display:none}
-      .submodel-settings :is(h3,h4,h5,p,dl,dd,ol,ul) {margin:0;overflow-wrap:anywhere}
-      .submodel-settings :is(ol,ul) {padding:0;list-style:none}
-      .submodel-settings fieldset {margin:0;padding:0;border:0;min-width:0}
-      .submodel-settings legend {padding:0;margin-bottom:8px;font-size:13px;line-height:20px;font-weight:500;color:var(--dsw-alias-label-secondary)}
-      .submodel-header {display:grid;gap:4px}
-      .submodel-header h3 {font-size:16px;line-height:24px;font-weight:600}
-      .submodel-intro {max-width:72ch;color:var(--dsw-alias-label-secondary);line-height:22px;text-wrap:pretty}
-      .submodel-muted {color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px;text-wrap:pretty}
-      .submodel-models {display:grid;gap:28px}
-      .submodel-settings [data-tone] {--submodel-tone:var(--dsw-alias-label-tertiary)}
-      .submodel-settings [data-tone=success] {--submodel-tone:var(--dsw-alias-state-success-primary)}
-      .submodel-settings :is([data-tone=warning],[data-tone=attention]) {--submodel-tone:var(--dsw-alias-state-warn-primary)}
-      .submodel-settings [data-tone=danger] {--submodel-tone:var(--dsw-alias-state-error-primary)}
-      .submodel-settings [data-tone=info] {--submodel-tone:var(--dsw-alias-state-business-primary)}
-      .submodel-settings [data-tone=accent] {--submodel-tone:var(--dsw-alias-label-primary)}
-      .submodel-settings :is(.submodel-checks li,.submodel-feedback,.submodel-chip,.submodel-empty,.submodel-callout)[data-tone]::before {content:'';flex:none;width:7px;height:7px;border-radius:50%;background:var(--submodel-tone)}
-      .submodel-overview {display:grid;gap:14px;padding:16px 18px;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-card-fill)}
-      .submodel-overview h4 {font-size:15px;line-height:22px;font-weight:600}
-      .submodel-overview dl {display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 24px;align-items:baseline}
-      .submodel-overview-row {display:contents}
-      .submodel-overview dt {font-size:13px;color:var(--dsw-alias-label-secondary)}
-      .submodel-overview dd {font-weight:600}
-      .submodel-overview dd[data-empty] {font-weight:400;color:var(--dsw-alias-label-secondary)}
-      .submodel-overview dd[data-empty=required] {font-weight:500;color:var(--dsw-alias-state-error-primary)}
-      .submodel-overview-more {margin-inline-start:8px;font-size:12px;font-weight:400;color:var(--dsw-alias-label-secondary)}
-      .submodel-checks {display:grid;gap:6px;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l1)}
-      .submodel-checks li {display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:20px;text-wrap:pretty}
-      .submodel-section {display:grid;gap:14px;padding-top:24px;border-top:1px solid var(--dsw-alias-border-l1)}
-      .submodel-section-head {display:grid;gap:4px}
-      .submodel-section-head h4 {display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:15px;line-height:22px;font-weight:600}
-      .submodel-callout,.submodel-empty {display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 10px;padding:10px 14px;border-radius:10px;font-size:13px;line-height:20px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-card-fill)}
-      .submodel-settings :is(.submodel-checks li,.submodel-callout,.submodel-empty)[data-tone]::before {margin-top:7px}
-      .submodel-callout > p {flex:1 1 240px}
-      .submodel-callout > button {align-self:center}
-      .submodel-callout[data-tone=info] {background:var(--dsw-alias-state-business-tertiary)}
-      .submodel-settings :is(.submodel-callout,.submodel-empty)[data-tone=warning] {background:var(--dsw-alias-state-warn-tertiary)}
-      .submodel-empty {color:var(--dsw-alias-label-secondary)}
-      .submodel-empty[data-tone] {color:var(--dsw-alias-label-primary)}
-      .submodel-group {display:grid;gap:10px;min-width:0}
-      .submodel-group + .submodel-group {margin-top:14px}
-      .submodel-group-head {display:grid;gap:2px}
-      .submodel-group-head h5 {font-size:14px;line-height:22px;font-weight:600}
-      .submodel-list {display:grid;gap:8px}
-      .submodel-choice {display:grid;gap:12px;min-width:0;padding:12px 14px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px}
-      .submodel-choice[data-submodel-primary] {background:var(--dsw-alias-card-fill)}
-      .submodel-choice[draggable="true"] {cursor:grab}
-      .submodel-choice[data-submodel-dragging] {opacity:.55;cursor:grabbing}
-      .submodel-choice[data-submodel-drag-over] {border-color:var(--dsw-alias-button-primary-fill);box-shadow:0 0 0 1px var(--dsw-alias-button-primary-fill)}
-      .submodel-choice-head {display:flex;align-items:center;gap:10px;min-width:0}
-      .submodel-rank {display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:6px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary);box-shadow:inset 0 0 0 1px var(--dsw-alias-border-l2)}
-      .submodel-choice[data-submodel-primary] .submodel-rank {color:var(--dsw-alias-label-primary-foreground);background:var(--dsw-alias-button-primary-fill);box-shadow:none}
-      .submodel-choice-title {display:flex;flex:1;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
-      .submodel-model-name {font-weight:600;overflow-wrap:anywhere}
-      .submodel-model-name.submodel-muted {font-size:14px;font-weight:500}
-      .submodel-row-actions {display:flex;flex:none;align-items:center;gap:2px}
-      .submodel-choice-fields {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,220px);gap:12px}
-      .submodel-pool-fields {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-      .submodel-pool-flags {display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;min-height:36px}
-      .submodel-pool-flags label {display:inline-flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
-      .submodel-tier-group {display:grid;gap:10px;padding:12px 14px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px}
-      .submodel-tier-group > h5 {font-size:13px;line-height:20px;font-weight:600}
-      .submodel-tier-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
-      .submodel-card-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
-      .submodel-card {display:grid;gap:8px;padding:12px 14px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;min-width:0}
-      .submodel-card h5 {font-size:14px;line-height:20px;font-weight:600}
-      .submodel-card-slots {display:grid;gap:8px}
-      .submodel-card-slot {display:grid;gap:4px;padding:8px 10px;border-radius:8px;background:var(--dsw-alias-card-fill);font-size:13px;line-height:20px}
-      .submodel-card-meta {display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
-      .submodel-chip {display:inline-flex;align-items:center;gap:6px;padding:1px 8px;border-radius:999px;font-size:12px;line-height:18px;font-weight:500;white-space:nowrap;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-button-ghost-active-fill)}
-      .submodel-chip[data-tone=warning] {color:var(--dsw-alias-label-primary);background:var(--dsw-alias-state-warn-tertiary)}
-      .submodel-settings .submodel-chip[data-tone]::before {width:6px;height:6px}
-      .submodel-add {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 14px;border:1px dashed var(--dsw-alias-border-l2);border-radius:10px}
-      .submodel-add > label {font-size:13px;font-weight:500;color:var(--dsw-alias-label-secondary)}
-      .submodel-add > label::before {content:'+';margin-inline-end:6px;font-weight:600}
-      .submodel-settings .submodel-add > select {flex:1 1 220px;width:auto;max-width:420px}
-      .submodel-field {display:grid;gap:6px;min-width:0}
-      .submodel-field > :is(label,span) {font-size:13px;line-height:20px;font-weight:500;color:var(--dsw-alias-label-secondary)}
-      .submodel-settings :is(select,input[type=number],input[type=text]) {box-sizing:border-box;width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-module-platform);color:inherit;font:inherit;font-size:14px;transition:border-color .15s ease-out}
-      .submodel-settings :is(select,input[type=number],input[type=text]):not(:disabled):hover {border-color:var(--dsw-alias-border-l3)}
-      .submodel-settings input[type=number] {max-width:260px;font-variant-numeric:tabular-nums}
-      .submodel-settings input[aria-invalid=true] {border-color:var(--dsw-alias-state-error-primary)}
-      .submodel-field-error {font-size:12px;line-height:18px;color:var(--dsw-alias-state-error-primary)}
-      .submodel-settings textarea {box-sizing:border-box;width:100%;min-height:80px;padding:6px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-module-platform);color:inherit;font:inherit;font-size:14px;line-height:20px;resize:vertical;transition:border-color .15s ease-out}
-      .submodel-settings textarea:not(:disabled):hover {border-color:var(--dsw-alias-border-l3)}
-      .submodel-settings :is(textarea,input[readonly])[aria-invalid=true] {border-color:var(--dsw-alias-state-error-primary)}
-      .submodel-settings input[readonly] {opacity:.7}
-      .submodel-role-form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0;padding-top:4px}
-      .submodel-role-form .submodel-role-full {grid-column:1/-1}
-      .submodel-role-actions {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-      .submodel-settings :is(input[type=checkbox],input[type=radio]) {flex:none;width:16px;height:16px;margin:0;accent-color:var(--dsw-alias-brand-primary)}
-      .submodel-settings :is(input,select,button):focus-visible {outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px}
-      .submodel-settings button {box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:13px;font-weight:500;cursor:pointer;box-shadow:inset 0 0 0 1px var(--dsw-alias-border-l2);transition:background-color .15s ease-out,transform .1s ease-out}
-      .submodel-settings button:not(:disabled):hover {background:var(--dsw-alias-interactive-bg-hover)}
-      .submodel-settings button:not(:disabled):active {transform:scale(.97)}
-      .submodel-settings button:disabled {opacity:.4;cursor:default}
-      .submodel-settings button[aria-disabled=true] {opacity:.4;cursor:default}
-      .submodel-settings button[aria-disabled=true]:active {transform:none}
-      .submodel-settings .submodel-icon-button {width:30px;min-height:30px;padding:0;font-size:15px;color:var(--dsw-alias-label-secondary);box-shadow:none}
-      .submodel-settings .submodel-icon-button[aria-disabled=true]:hover {background:transparent}
-      .submodel-settings .submodel-quiet-button {color:var(--dsw-alias-label-secondary);box-shadow:none}
-      .submodel-settings .submodel-quiet-button:not(:disabled):hover {color:var(--dsw-alias-state-error-primary);background:var(--dsw-alias-interactive-bg-hover-danger)}
-      .submodel-settings .submodel-save {padding:0 16px;color:var(--dsw-alias-label-primary-foreground);background:var(--dsw-alias-button-primary-fill);box-shadow:none}
-      .submodel-settings .submodel-save:not(:disabled):hover {background:var(--dsw-alias-button-primary-hover)}
-      .submodel-modes {display:grid}
-      .submodel-mode-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-      .submodel-mode {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:10px;padding:12px 14px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;cursor:pointer;transition:background-color .15s ease-out,border-color .15s ease-out}
-      .submodel-models:not(:disabled) .submodel-mode:not([data-checked]):hover {background:var(--dsw-alias-interactive-bg-hover)}
-      .submodel-mode[data-checked] {border-color:var(--dsw-alias-label-primary);background:var(--dsw-alias-card-fill)}
-      .submodel-models:disabled :is(.submodel-mode,.submodel-choices label) {cursor:default}
-      .submodel-models[data-locked] :is(input,select,.submodel-mode,.submodel-choices label,.submodel-add) {opacity:.6}
-      .submodel-settings .submodel-mode input {margin-top:3px}
-      .submodel-mode-text {display:grid;gap:2px;min-width:0}
-      .submodel-mode-title {font-weight:600;line-height:22px}
-      .submodel-rules {display:grid;gap:16px;padding:16px 18px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-card-fill)}
-      .submodel-choices {display:flex;flex-wrap:wrap;gap:4px 20px}
-      .submodel-choices label {display:inline-flex;align-items:center;gap:8px;min-height:32px;cursor:pointer}
-      .submodel-savebar {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin-top:24px;padding:12px 0;border-top:1px solid var(--dsw-alias-border-l1)}
-      .submodel-savebar[data-pinned] {position:sticky;bottom:0;z-index:1;border-top-color:var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-base)}
-      .submodel-savebar-actions {display:flex;flex-wrap:wrap;gap:8px;margin-inline-start:auto}
-      .submodel-feedback {display:flex;align-items:center;gap:8px;min-height:20px;font-size:13px;line-height:20px;color:var(--dsw-alias-label-secondary)}
-      .submodel-feedback[data-tone=danger] {color:var(--dsw-alias-state-error-primary)}
-      .submodel-feedback:is([data-tone=warning],[data-tone=attention]) {color:var(--dsw-alias-label-primary)}
-      .submodel-state {display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 16px;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-card-fill)}
-      .submodel-banner {position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 16px;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-card-fill)}
-      .submodel-banner p {flex:1 1 240px;font-size:13px;line-height:20px}
-      .submodel-banner[data-tone=danger] {border-color:var(--dsw-alias-state-error-primary)}
-      .submodel-banner[data-tone=danger] p {color:var(--dsw-alias-state-error-primary)}
+      .swarm-system-settings {container-type:inline-size;display:grid;gap:20px;min-width:0;color:var(--dsw-alias-label-primary);font:inherit;font-size:14px;line-height:1.5}
+      .swarm-system-settings [hidden] {display:none}
+      .swarm-system-settings :is(h3,h4,h5,p,dl,dd,ol,ul) {margin:0;overflow-wrap:anywhere}
+      .swarm-system-settings :is(ol,ul) {padding:0;list-style:none}
+      .swarm-system-settings fieldset {margin:0;padding:0;border:0;min-width:0}
+      .swarm-system-settings legend {padding:0;margin-bottom:8px;font-size:13px;line-height:20px;font-weight:500;color:var(--dsw-alias-label-secondary)}
+      .swarm-system-header {display:grid;gap:4px}
+      .swarm-system-header h3 {font-size:16px;line-height:24px;font-weight:600}
+      .swarm-system-intro {max-width:72ch;color:var(--dsw-alias-label-secondary);line-height:22px;text-wrap:pretty}
+      .swarm-system-muted {color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px;text-wrap:pretty}
+      .swarm-system-models {display:grid;gap:28px}
+      .swarm-system-settings [data-tone] {--swarm-system-tone:var(--dsw-alias-label-tertiary)}
+      .swarm-system-settings [data-tone=success] {--swarm-system-tone:var(--dsw-alias-state-success-primary)}
+      .swarm-system-settings :is([data-tone=warning],[data-tone=attention]) {--swarm-system-tone:var(--dsw-alias-state-warn-primary)}
+      .swarm-system-settings [data-tone=danger] {--swarm-system-tone:var(--dsw-alias-state-error-primary)}
+      .swarm-system-settings [data-tone=info] {--swarm-system-tone:var(--dsw-alias-state-business-primary)}
+      .swarm-system-settings [data-tone=accent] {--swarm-system-tone:var(--dsw-alias-label-primary)}
+      .swarm-system-settings :is(.swarm-system-checks li,.swarm-system-feedback,.swarm-system-chip,.swarm-system-empty,.swarm-system-callout)[data-tone]::before {content:'';flex:none;width:7px;height:7px;border-radius:50%;background:var(--swarm-system-tone)}
+      .swarm-system-overview {display:grid;gap:14px;padding:16px 18px;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-card-fill)}
+      .swarm-system-overview h4 {font-size:15px;line-height:22px;font-weight:600}
+      .swarm-system-overview dl {display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 24px;align-items:baseline}
+      .swarm-system-overview-row {display:contents}
+      .swarm-system-overview dt {font-size:13px;color:var(--dsw-alias-label-secondary)}
+      .swarm-system-overview dd {font-weight:600}
+      .swarm-system-overview dd[data-empty] {font-weight:400;color:var(--dsw-alias-label-secondary)}
+      .swarm-system-overview dd[data-empty=required] {font-weight:500;color:var(--dsw-alias-state-error-primary)}
+      .swarm-system-overview-more {margin-inline-start:8px;font-size:12px;font-weight:400;color:var(--dsw-alias-label-secondary)}
+      .swarm-system-checks {display:grid;gap:6px;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l1)}
+      .swarm-system-checks li {display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:20px;text-wrap:pretty}
+      .swarm-system-section {display:grid;gap:14px;padding-top:24px;border-top:1px solid var(--dsw-alias-border-l1)}
+      .swarm-system-section-head {display:grid;gap:4px}
+      .swarm-system-section-head h4 {display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:15px;line-height:22px;font-weight:600}
+      .swarm-system-callout,.swarm-system-empty {display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 10px;padding:10px 14px;border-radius:10px;font-size:13px;line-height:20px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-card-fill)}
+      .swarm-system-settings :is(.swarm-system-checks li,.swarm-system-callout,.swarm-system-empty)[data-tone]::before {margin-top:7px}
+      .swarm-system-callout > p {flex:1 1 240px}
+      .swarm-system-callout > button {align-self:center}
+      .swarm-system-callout[data-tone=info] {background:var(--dsw-alias-state-business-tertiary)}
+      .swarm-system-settings :is(.swarm-system-callout,.swarm-system-empty)[data-tone=warning] {background:var(--dsw-alias-state-warn-tertiary)}
+      .swarm-system-empty {color:var(--dsw-alias-label-secondary)}
+      .swarm-system-empty[data-tone] {color:var(--dsw-alias-label-primary)}
+      .swarm-system-group {display:grid;gap:10px;min-width:0}
+      .swarm-system-group + .swarm-system-group {margin-top:14px}
+      .swarm-system-group-head {display:grid;gap:2px}
+      .swarm-system-group-head h5 {font-size:14px;line-height:22px;font-weight:600}
+      .swarm-system-list {display:grid;gap:8px}
+      .swarm-system-choice {display:grid;gap:12px;min-width:0;padding:12px 14px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px}
+      .swarm-system-choice[data-swarm-system-primary] {background:var(--dsw-alias-card-fill)}
+      .swarm-system-choice[draggable="true"] {cursor:grab}
+      .swarm-system-choice[data-swarm-system-dragging] {opacity:.55;cursor:grabbing}
+      .swarm-system-choice[data-swarm-system-drag-over] {border-color:var(--dsw-alias-button-primary-fill);box-shadow:0 0 0 1px var(--dsw-alias-button-primary-fill)}
+      .swarm-system-choice-head {display:flex;align-items:center;gap:10px;min-width:0}
+      .swarm-system-rank {display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:6px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary);box-shadow:inset 0 0 0 1px var(--dsw-alias-border-l2)}
+      .swarm-system-choice[data-swarm-system-primary] .swarm-system-rank {color:var(--dsw-alias-label-primary-foreground);background:var(--dsw-alias-button-primary-fill);box-shadow:none}
+      .swarm-system-choice-title {display:flex;flex:1;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
+      .swarm-system-model-name {font-weight:600;overflow-wrap:anywhere}
+      .swarm-system-model-name.swarm-system-muted {font-size:14px;font-weight:500}
+      .swarm-system-row-actions {display:flex;flex:none;align-items:center;gap:2px}
+      .swarm-system-choice-fields {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,220px);gap:12px}
+      .swarm-system-pool-fields {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+      .swarm-system-pool-flags {display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;min-height:36px}
+      .swarm-system-pool-flags label {display:inline-flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
+      .swarm-system-tier-group {display:grid;gap:10px;padding:12px 14px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px}
+      .swarm-system-tier-group > h5 {font-size:13px;line-height:20px;font-weight:600}
+      .swarm-system-tier-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+      .swarm-system-card-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+      .swarm-system-card {display:grid;gap:8px;padding:12px 14px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;min-width:0}
+      .swarm-system-card h5 {font-size:14px;line-height:20px;font-weight:600}
+      .swarm-system-card-slots {display:grid;gap:8px}
+      .swarm-system-card-slot {display:grid;gap:4px;padding:8px 10px;border-radius:8px;background:var(--dsw-alias-card-fill);font-size:13px;line-height:20px}
+      .swarm-system-card-meta {display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+      .swarm-system-chip {display:inline-flex;align-items:center;gap:6px;padding:1px 8px;border-radius:999px;font-size:12px;line-height:18px;font-weight:500;white-space:nowrap;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-button-ghost-active-fill)}
+      .swarm-system-chip[data-tone=warning] {color:var(--dsw-alias-label-primary);background:var(--dsw-alias-state-warn-tertiary)}
+      .swarm-system-settings .swarm-system-chip[data-tone]::before {width:6px;height:6px}
+      .swarm-system-add {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 14px;border:1px dashed var(--dsw-alias-border-l2);border-radius:10px}
+      .swarm-system-add > label {font-size:13px;font-weight:500;color:var(--dsw-alias-label-secondary)}
+      .swarm-system-add > label::before {content:'+';margin-inline-end:6px;font-weight:600}
+      .swarm-system-settings .swarm-system-add > select {flex:1 1 220px;width:auto;max-width:420px}
+      .swarm-system-field {display:grid;gap:6px;min-width:0}
+      .swarm-system-field > :is(label,span) {font-size:13px;line-height:20px;font-weight:500;color:var(--dsw-alias-label-secondary)}
+      .swarm-system-settings :is(select,input[type=number],input[type=text]) {box-sizing:border-box;width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-module-platform);color:inherit;font:inherit;font-size:14px;transition:border-color .15s ease-out}
+      .swarm-system-settings :is(select,input[type=number],input[type=text]):not(:disabled):hover {border-color:var(--dsw-alias-border-l3)}
+      .swarm-system-settings input[type=number] {max-width:260px;font-variant-numeric:tabular-nums}
+      .swarm-system-settings input[aria-invalid=true] {border-color:var(--dsw-alias-state-error-primary)}
+      .swarm-system-field-error {font-size:12px;line-height:18px;color:var(--dsw-alias-state-error-primary)}
+      .swarm-system-settings textarea {box-sizing:border-box;width:100%;min-height:80px;padding:6px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-module-platform);color:inherit;font:inherit;font-size:14px;line-height:20px;resize:vertical;transition:border-color .15s ease-out}
+      .swarm-system-settings textarea:not(:disabled):hover {border-color:var(--dsw-alias-border-l3)}
+      .swarm-system-settings :is(textarea,input[readonly])[aria-invalid=true] {border-color:var(--dsw-alias-state-error-primary)}
+      .swarm-system-settings input[readonly] {opacity:.7}
+      .swarm-system-role-form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0;padding-top:4px}
+      .swarm-system-role-form .swarm-system-role-full {grid-column:1/-1}
+      .swarm-system-role-actions {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+      .swarm-system-settings :is(input[type=checkbox],input[type=radio]) {flex:none;width:16px;height:16px;margin:0;accent-color:var(--dsw-alias-brand-primary)}
+      .swarm-system-settings :is(input,select,button):focus-visible {outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px}
+      .swarm-system-settings button {box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:13px;font-weight:500;cursor:pointer;box-shadow:inset 0 0 0 1px var(--dsw-alias-border-l2);transition:background-color .15s ease-out,transform .1s ease-out}
+      .swarm-system-settings button:not(:disabled):hover {background:var(--dsw-alias-interactive-bg-hover)}
+      .swarm-system-settings button:not(:disabled):active {transform:scale(.97)}
+      .swarm-system-settings button:disabled {opacity:.4;cursor:default}
+      .swarm-system-settings button[aria-disabled=true] {opacity:.4;cursor:default}
+      .swarm-system-settings button[aria-disabled=true]:active {transform:none}
+      .swarm-system-settings .swarm-system-icon-button {width:30px;min-height:30px;padding:0;font-size:15px;color:var(--dsw-alias-label-secondary);box-shadow:none}
+      .swarm-system-settings .swarm-system-icon-button[aria-disabled=true]:hover {background:transparent}
+      .swarm-system-settings .swarm-system-quiet-button {color:var(--dsw-alias-label-secondary);box-shadow:none}
+      .swarm-system-settings .swarm-system-quiet-button:not(:disabled):hover {color:var(--dsw-alias-state-error-primary);background:var(--dsw-alias-interactive-bg-hover-danger)}
+      .swarm-system-settings .swarm-system-save {padding:0 16px;color:var(--dsw-alias-label-primary-foreground);background:var(--dsw-alias-button-primary-fill);box-shadow:none}
+      .swarm-system-settings .swarm-system-save:not(:disabled):hover {background:var(--dsw-alias-button-primary-hover)}
+      .swarm-system-modes {display:grid}
+      .swarm-system-mode-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+      .swarm-system-mode {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:10px;padding:12px 14px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;cursor:pointer;transition:background-color .15s ease-out,border-color .15s ease-out}
+      .swarm-system-models:not(:disabled) .swarm-system-mode:not([data-checked]):hover {background:var(--dsw-alias-interactive-bg-hover)}
+      .swarm-system-mode[data-checked] {border-color:var(--dsw-alias-label-primary);background:var(--dsw-alias-card-fill)}
+      .swarm-system-models:disabled :is(.swarm-system-mode,.swarm-system-choices label) {cursor:default}
+      .swarm-system-models[data-locked] :is(input,select,.swarm-system-mode,.swarm-system-choices label,.swarm-system-add) {opacity:.6}
+      .swarm-system-settings .swarm-system-mode input {margin-top:3px}
+      .swarm-system-mode-text {display:grid;gap:2px;min-width:0}
+      .swarm-system-mode-title {font-weight:600;line-height:22px}
+      .swarm-system-rules {display:grid;gap:16px;padding:16px 18px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-card-fill)}
+      .swarm-system-choices {display:flex;flex-wrap:wrap;gap:4px 20px}
+      .swarm-system-choices label {display:inline-flex;align-items:center;gap:8px;min-height:32px;cursor:pointer}
+      .swarm-system-savebar {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin-top:24px;padding:12px 0;border-top:1px solid var(--dsw-alias-border-l1)}
+      .swarm-system-savebar[data-pinned] {position:sticky;bottom:0;z-index:1;border-top-color:var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-base)}
+      .swarm-system-savebar-actions {display:flex;flex-wrap:wrap;gap:8px;margin-inline-start:auto}
+      .swarm-system-feedback {display:flex;align-items:center;gap:8px;min-height:20px;font-size:13px;line-height:20px;color:var(--dsw-alias-label-secondary)}
+      .swarm-system-feedback[data-tone=danger] {color:var(--dsw-alias-state-error-primary)}
+      .swarm-system-feedback:is([data-tone=warning],[data-tone=attention]) {color:var(--dsw-alias-label-primary)}
+      .swarm-system-state {display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 16px;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-card-fill)}
+      .swarm-system-banner {position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 16px;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-card-fill)}
+      .swarm-system-banner p {flex:1 1 240px;font-size:13px;line-height:20px}
+      .swarm-system-banner[data-tone=danger] {border-color:var(--dsw-alias-state-error-primary)}
+      .swarm-system-banner[data-tone=danger] p {color:var(--dsw-alias-state-error-primary)}
       @container (max-width:600px) {
-        .submodel-overview dl {grid-template-columns:minmax(0,1fr);gap:2px}
-        .submodel-overview dd {margin-bottom:8px}
-        .submodel-choice-fields,.submodel-mode-grid,.submodel-role-form,.submodel-pool-fields {grid-template-columns:minmax(0,1fr)}
+        .swarm-system-overview dl {grid-template-columns:minmax(0,1fr);gap:2px}
+        .swarm-system-overview dd {margin-bottom:8px}
+        .swarm-system-choice-fields,.swarm-system-mode-grid,.swarm-system-role-form,.swarm-system-pool-fields {grid-template-columns:minmax(0,1fr)}
       }
       @media (prefers-reduced-motion:reduce) {
-        .submodel-settings *,.submodel-settings *::before {transition:none !important}
-        .submodel-settings button:not(:disabled):active {transform:none}
+        .swarm-system-settings *,.swarm-system-settings *::before {transition:none !important}
+        .swarm-system-settings button:not(:disabled):active {transform:none}
       }
     `;
     const fields = ['modelGroups', 'modelPool', 'expertRoles', 'effortPolicy', 'watchdog', 'teamCards'];
-    // <submodel-logic>
+    // <swarm-system-logic>
     // Pure helpers (no React or host state): tests evaluate this block on its own.
     /** A route row only counts when both halves are non-empty strings. */
     const hasPair = (route) => typeof route?.provider === 'string' && route.provider !== ''
@@ -550,7 +550,7 @@ window.__ModuleLoader__.load({
     /** Directory label when the model is known; otherwise the saved route itself, so the user can tell which one it was. */
     const labelOf = (row, catalog) => catalog.get(keyOf(row))?.label ?? `${row.model} · ${row.provider}`;
     const isReady = (snapshot) => snapshot?.status === 'ready' && Boolean(snapshot.value) && Number.isSafeInteger(snapshot.revision);
-    // </submodel-logic>
+    // </swarm-system-logic>
     const sourceOf = (store) => ({ listen: callback => store.subscribe(callback), read: () => store.getSnapshot() });
     function modelCatalogCall(bound) {
       const models = typeof bound?.get === 'function' ? bound.get('remote.models') : undefined;
@@ -560,7 +560,7 @@ window.__ModuleLoader__.load({
       if (typeof session?.modelCatalog === 'function') return session.modelCatalog();
       return undefined;
     }
-    const text = (name, value, className = 'submodel-muted') => element('p', { className, key: name }, value);
+    const text = (name, value, className = 'swarm-system-muted') => element('p', { className, key: name }, value);
     const button = (label, onClick, disabled, ariaLabel, extra = {}) => element('button', {
       type: 'button', onClick, disabled, ...(ariaLabel === undefined ? {} : { 'aria-label': ariaLabel }), ...extra,
     }, label);
@@ -588,7 +588,7 @@ window.__ModuleLoader__.load({
       const number = field === 'graceMs' && typeof raw !== 'number' ? NaN : Number(raw);
       return raw === '' || !Number.isSafeInteger(number) || number < minimum || number > maximum;
     };
-    // <submodel-roles-logic>
+    // <swarm-system-roles-logic>
     // Roles, effort policy and authorization rules mirror lib/config.js and lib/policy.js.
     // Kept free of React so tests can evaluate this block on its own.
     const tierKey = tier => `effort${tier.charAt(0).toUpperCase()}${tier.slice(1)}`;
@@ -890,7 +890,7 @@ window.__ModuleLoader__.load({
         isCurrent: ticket => ticket === sequence,
       };
     }
-    // </submodel-roles-logic>
+    // </swarm-system-roles-logic>
     /** D-02=A: role bindings are chosen only from configured models, so the group rows are the complete single-source grant set. */
     const authorizationRows = settings => {
       const groups = importedGroups(settings);
@@ -945,9 +945,9 @@ window.__ModuleLoader__.load({
 
     function PickModel({ label, placeholder, rows, onPick, pickerProps = {} }) {
       const id = useId();
-      return element('div', { className: 'submodel-add' },
+      return element('div', { className: 'swarm-system-add' },
         element('label', { htmlFor: id }, label),
-        element('select', { id, value: '', 'data-submodel-model-picker': '', disabled: rows.length === 0, ...pickerProps,
+        element('select', { id, value: '', 'data-swarm-system-model-picker': '', disabled: rows.length === 0, ...pickerProps,
           onChange: event => { if (event.target.value !== '') onPick(rows[Number(event.target.value)]); } },
         element('option', { value: '', disabled: true }, placeholder),
         ...rows.map((row, index) => element('option', { key: keyOf(row), value: String(index) }, row.label))));
@@ -971,7 +971,7 @@ window.__ModuleLoader__.load({
       const entry = known ? catalog.get(keyOf(row)) : undefined;
       const efforts = entry?.efforts ?? [];
       const value = row.reasoningEffort ?? '';
-      return element('div', { className: 'submodel-field' }, element('label', { htmlFor: id }, translate('effort')),
+      return element('div', { className: 'swarm-system-field' }, element('label', { htmlFor: id }, translate('effort')),
         element('select', { id, value, 'aria-label': `${translate('effort')}: ${name}`,
           onChange: event => { if (event.target.value !== value) update({ reasoningEffort: event.target.value }); } },
           element('option', { value: '' }, translate('defaultEffort')),
@@ -991,42 +991,42 @@ window.__ModuleLoader__.load({
             : available.length > 0 ? translate('chooseModel') : translate(models.length > 0 ? 'noMoreModels' : 'noModels');
       // Keyboard users keep their place: after a removal, focus the next row's remove button or the add picker.
       const focusAfterRemove = (index) => requestAnimationFrame(() => {
-        const removes = groupRef.current?.querySelectorAll('[data-submodel-remove]') ?? [];
-        (removes[Math.min(index, removes.length - 1)] ?? groupRef.current?.querySelector('[data-submodel-model-picker]'))?.focus();
+        const removes = groupRef.current?.querySelectorAll('[data-swarm-system-remove]') ?? [];
+        (removes[Math.min(index, removes.length - 1)] ?? groupRef.current?.querySelector('[data-swarm-system-model-picker]'))?.focus();
       });
-      return element('section', { ref: groupRef, className: 'submodel-group', 'data-submodel-group': group, 'aria-label': title },
-        element('div', { className: 'submodel-group-head' }, element('h5', null, title),
+      return element('section', { ref: groupRef, className: 'swarm-system-group', 'data-swarm-system-group': group, 'aria-label': title },
+        element('div', { className: 'swarm-system-group-head' }, element('h5', null, title),
           text('help', translate(executor ? 'executorHelp' : 'expertHelp'))),
-        rows.length ? element('ol', { className: 'submodel-list' }, ...rows.map((row, index) => {
+        rows.length ? element('ol', { className: 'swarm-system-list' }, ...rows.map((row, index) => {
           const known = catalog.has(keyOf(row));
           const unavailable = !known && catalogStatus === 'ready';
           const name = labelOf(row, catalog);
           const updateRow = fields => update(rows.map((item, position) => position === index ? { ...item, ...fields } : item));
-          return element('li', { key: keyOf(row), className: 'submodel-choice', 'data-submodel-primary': index === 0 ? '' : undefined },
-            element('div', { className: 'submodel-choice-head' },
-              element('span', { className: 'submodel-rank', 'aria-hidden': 'true' }, String(index + 1)),
-              element('div', { className: 'submodel-choice-title' },
-                element('span', { className: known ? 'submodel-model-name' : 'submodel-model-name submodel-muted' }, name),
-                index === 0 ? element('span', { className: 'submodel-chip', 'data-tone': 'accent' }, translate('primary')) : null,
-                unavailable ? element('span', { className: 'submodel-chip', 'data-tone': 'warning' }, translate('unavailableChip')) : null,
-                !unavailable && allowed && !allowed.has(keyOf(row)) ? element('span', { className: 'submodel-chip', 'data-tone': 'warning',
-                  'data-submodel-not-authorized': '' }, translate('notAuthorized')) : null),
-              element('div', { className: 'submodel-row-actions' },
+          return element('li', { key: keyOf(row), className: 'swarm-system-choice', 'data-swarm-system-primary': index === 0 ? '' : undefined },
+            element('div', { className: 'swarm-system-choice-head' },
+              element('span', { className: 'swarm-system-rank', 'aria-hidden': 'true' }, String(index + 1)),
+              element('div', { className: 'swarm-system-choice-title' },
+                element('span', { className: known ? 'swarm-system-model-name' : 'swarm-system-model-name swarm-system-muted' }, name),
+                index === 0 ? element('span', { className: 'swarm-system-chip', 'data-tone': 'accent' }, translate('primary')) : null,
+                unavailable ? element('span', { className: 'swarm-system-chip', 'data-tone': 'warning' }, translate('unavailableChip')) : null,
+                !unavailable && allowed && !allowed.has(keyOf(row)) ? element('span', { className: 'swarm-system-chip', 'data-tone': 'warning',
+                  'data-swarm-system-not-authorized': '' }, translate('notAuthorized')) : null),
+              element('div', { className: 'swarm-system-row-actions' },
                 // Boundary moves stay focusable (aria-disabled) so the focused arrow is not lost when its row reaches an end.
                 button('↑', () => { if (index > 0) update(reorder(rows, index, -1)); }, undefined, `${translate('up')}: ${name}`,
-                  { className: 'submodel-icon-button', title: translate('up'), 'aria-disabled': index === 0 ? 'true' : undefined }),
+                  { className: 'swarm-system-icon-button', title: translate('up'), 'aria-disabled': index === 0 ? 'true' : undefined }),
                 button('↓', () => { if (index < rows.length - 1) update(reorder(rows, index, 1)); }, undefined, `${translate('down')}: ${name}`,
-                  { className: 'submodel-icon-button', title: translate('down'), 'aria-disabled': index === rows.length - 1 ? 'true' : undefined }),
+                  { className: 'swarm-system-icon-button', title: translate('down'), 'aria-disabled': index === rows.length - 1 ? 'true' : undefined }),
                 button(translate('remove'), () => {
                   update(rows.filter((_item, position) => position !== index));
                   focusAfterRemove(index);
-                }, false, `${translate('remove')}: ${name}`, { className: 'submodel-quiet-button', 'data-submodel-remove': '' }))),
-            element('div', { className: 'submodel-choice-fields' },
-              element('label', { className: 'submodel-field' }, element('span', null, translate('note')),
+                }, false, `${translate('remove')}: ${name}`, { className: 'swarm-system-quiet-button', 'data-swarm-system-remove': '' }))),
+            element('div', { className: 'swarm-system-choice-fields' },
+              element('label', { className: 'swarm-system-field' }, element('span', null, translate('note')),
                 element('input', { type: 'text', value: row.note, maxLength: 120, placeholder: translate('noteExample'),
                   'aria-label': `${translate('note')}: ${name}`, onChange: event => updateRow({ note: event.target.value }) })),
               element(RowEffort, { row, name, update: updateRow, catalog, policy, translate })));
-        })) : element('p', { className: 'submodel-empty', 'data-tone': executor ? 'warning' : undefined },
+        })) : element('p', { className: 'swarm-system-empty', 'data-tone': executor ? 'warning' : undefined },
           translate(executor ? 'emptyExecutors' : 'emptyExperts')),
         element(PickModel, { label: translate(executor ? 'addExecutor' : 'addExpert'), placeholder, rows: available,
           // Picking a model IS the authorization: allow it for subagents at the same moment,
@@ -1074,7 +1074,7 @@ window.__ModuleLoader__.load({
         [nextRows[positions[tierIndex]], nextRows[positions[target]]] = [nextRows[positions[target]], nextRows[positions[tierIndex]]];
         updateRows(nextRows);
         requestAnimationFrame(() => {
-          rootRef.current?.querySelector(`[data-submodel-pool-${by < 0 ? 'up' : 'down'}="${key}:${target}"]`)?.focus();
+          rootRef.current?.querySelector(`[data-swarm-system-pool-${by < 0 ? 'up' : 'down'}="${key}:${target}"]`)?.focus();
         });
       };
       const removeRow = (key, tierIndex, index) => {
@@ -1083,17 +1083,17 @@ window.__ModuleLoader__.load({
         const remaining = nextRows.filter(row => groupKeyOf(row) === key).length;
         requestAnimationFrame(() => {
           const selector = remaining > 0
-            ? `[data-submodel-pool-tier="${key}"] [data-submodel-pool-remove="${Math.min(tierIndex, remaining - 1)}"]`
-            : `[data-submodel-pool-add="${key}"]`;
+            ? `[data-swarm-system-pool-tier="${key}"] [data-swarm-system-pool-remove="${Math.min(tierIndex, remaining - 1)}"]`
+            : `[data-swarm-system-pool-add="${key}"]`;
           rootRef.current?.querySelector(selector)?.focus();
         });
       };
-      const fieldError = (message, id) => message ? element('p', { className: 'submodel-field-error', id, role: 'alert' }, translate(message)) : null;
+      const fieldError = (message, id) => message ? element('p', { className: 'swarm-system-field-error', id, role: 'alert' }, translate(message)) : null;
       const addPicker = key => {
         const available = models.filter(model => !rows.some(row => keyOf(row) === keyOf(model)));
         return element(PickModel, {
           label: translate('poolAdd', { tier: translate(modelTierKey(key)) }), placeholder, rows: available,
-          pickerProps: { 'data-submodel-pool-add': key },
+          pickerProps: { 'data-swarm-system-pool-add': key },
           onPick: model => {
             updateRows([...rows, { provider: model.provider, model: model.model, tier: key, defaultEffort: '', preferred: false, protected: false, note: '' }]);
             void grant([model]);
@@ -1122,8 +1122,8 @@ window.__ModuleLoader__.load({
           return Number.isInteger(parsed) && String(parsed) === raw.slice(prefix.length) ? parsed : -1;
         };
         return element('li', {
-          key: `${index}:${keyOf(row)}`, className: 'submodel-choice', 'data-submodel-pool-row': String(index),
-          draggable: true, 'data-submodel-dragging': isDragging ? '' : undefined, 'data-submodel-drag-over': isDragOver ? '' : undefined,
+          key: `${index}:${keyOf(row)}`, className: 'swarm-system-choice', 'data-swarm-system-pool-row': String(index),
+          draggable: true, 'data-swarm-system-dragging': isDragging ? '' : undefined, 'data-swarm-system-drag-over': isDragOver ? '' : undefined,
           onDragStart: event => {
             if (event.target?.closest?.('input,select,textarea,button')) { event.preventDefault(); return; }
             setDragging({ key, tierIndex });
@@ -1148,42 +1148,42 @@ window.__ModuleLoader__.load({
           },
           onDragEnd: () => { setDragging(null); setDragOver(null); },
         },
-          element('div', { className: 'submodel-choice-head' },
-            element('span', { className: 'submodel-rank', 'aria-hidden': 'true' }, String(tierIndex + 1)),
-            element('div', { className: 'submodel-choice-title' },
-              element('span', { className: known ? 'submodel-model-name' : 'submodel-model-name submodel-muted' }, name),
-              row.preferred === true ? element('span', { className: 'submodel-chip', 'data-tone': 'accent' }, translate('poolPreferred')) : null,
-              (row.protected === true || policy.protectedTiers.includes(row.tier)) ? element('span', { className: 'submodel-chip', 'data-tone': 'accent' }, translate('poolProtected')) : null,
-              known ? null : element('span', { className: 'submodel-chip', 'data-tone': 'warning' }, translate('unavailableChip'))),
-            element('div', { className: 'submodel-row-actions' },
+          element('div', { className: 'swarm-system-choice-head' },
+            element('span', { className: 'swarm-system-rank', 'aria-hidden': 'true' }, String(tierIndex + 1)),
+            element('div', { className: 'swarm-system-choice-title' },
+              element('span', { className: known ? 'swarm-system-model-name' : 'swarm-system-model-name swarm-system-muted' }, name),
+              row.preferred === true ? element('span', { className: 'swarm-system-chip', 'data-tone': 'accent' }, translate('poolPreferred')) : null,
+              (row.protected === true || policy.protectedTiers.includes(row.tier)) ? element('span', { className: 'swarm-system-chip', 'data-tone': 'accent' }, translate('poolProtected')) : null,
+              known ? null : element('span', { className: 'swarm-system-chip', 'data-tone': 'warning' }, translate('unavailableChip'))),
+            element('div', { className: 'swarm-system-row-actions' },
               button('↑', () => { if (tierIndex > 0) moveRow(key, tierIndex, -1); }, undefined, `${translate('up')}: ${name}`,
-                { className: 'submodel-icon-button', title: translate('up'), 'aria-disabled': tierIndex === 0 ? 'true' : undefined, 'data-submodel-pool-up': `${key}:${tierIndex}` }),
+                { className: 'swarm-system-icon-button', title: translate('up'), 'aria-disabled': tierIndex === 0 ? 'true' : undefined, 'data-swarm-system-pool-up': `${key}:${tierIndex}` }),
               button('↓', () => { const count = entriesOf(key).length; if (tierIndex < count - 1) moveRow(key, tierIndex, 1); }, undefined, `${translate('down')}: ${name}`,
-                { className: 'submodel-icon-button', title: translate('down'), 'aria-disabled': tierIndex === entriesOf(key).length - 1 ? 'true' : undefined, 'data-submodel-pool-down': `${key}:${tierIndex}` }),
+                { className: 'swarm-system-icon-button', title: translate('down'), 'aria-disabled': tierIndex === entriesOf(key).length - 1 ? 'true' : undefined, 'data-swarm-system-pool-down': `${key}:${tierIndex}` }),
               button(translate('remove'), () => removeRow(key, tierIndex, index), false, `${translate('remove')}: ${name}`,
-                { className: 'submodel-quiet-button', 'data-submodel-pool-remove': String(tierIndex) }))),
-          duplicate ? element('p', { className: 'submodel-field-error', role: 'alert' }, translate(duplicate)) : null,
-          element('div', { className: 'submodel-pool-fields' },
-            element('div', { className: 'submodel-field' },
+                { className: 'swarm-system-quiet-button', 'data-swarm-system-pool-remove': String(tierIndex) }))),
+          duplicate ? element('p', { className: 'swarm-system-field-error', role: 'alert' }, translate(duplicate)) : null,
+          element('div', { className: 'swarm-system-pool-fields' },
+            element('div', { className: 'swarm-system-field' },
               element('span', null, translate('poolProvider')),
               element('input', { type: 'text', value: textOf(row.provider), 'aria-label': `${translate('poolProvider')}: ${name}`,
                 'aria-invalid': invalid('provider') ?? (duplicate ? 'true' : undefined), 'aria-describedby': errors.provider ? providerErrorId : undefined,
                 onChange: event => updateRow(index, { provider: event.target.value }) }),
               fieldError(errors.provider, providerErrorId)),
-            element('div', { className: 'submodel-field' },
+            element('div', { className: 'swarm-system-field' },
               element('span', null, translate('poolModel')),
               element('input', { type: 'text', value: textOf(row.model), 'aria-label': `${translate('poolModel')}: ${name}`,
                 'aria-invalid': invalid('model') ?? (duplicate ? 'true' : undefined),
                 onChange: event => updateRow(index, { model: event.target.value }) }),
               fieldError(errors.model)),
-            element('div', { className: 'submodel-field' },
+            element('div', { className: 'swarm-system-field' },
               element('span', null, translate('poolTier')),
               element('select', { value: UI_MODEL_TIERS.includes(row.tier) ? row.tier : '', 'aria-label': `${translate('poolTier')}: ${name}`,
                 'aria-invalid': invalid('tier'), onChange: event => updateRow(index, { tier: event.target.value }) },
                 UI_MODEL_TIERS.includes(row.tier) ? null : element('option', { value: '', disabled: true }, translate('poolTierInvalid')),
                 ...UI_MODEL_TIERS.map(tier => element('option', { key: tier, value: tier }, translate(modelTierKey(tier))))),
               fieldError(errors.tier)),
-            element('div', { className: 'submodel-field' },
+            element('div', { className: 'swarm-system-field' },
               element('span', null, translate('defaultEffort')),
               element(EffortTier, {
                 label: `${translate('defaultEffort')}: ${name}`, value: typeof row.defaultEffort === 'string' ? row.defaultEffort : '',
@@ -1191,19 +1191,19 @@ window.__ModuleLoader__.load({
                 onChange: next => updateRow(index, { defaultEffort: next }),
               }),
               fieldError(errors.defaultEffort)),
-            element('div', { className: 'submodel-field' },
+            element('div', { className: 'swarm-system-field' },
               element('span', null, translate('poolCostWeight')),
               element('input', { type: 'number', min: '0', step: 'any', value: row.costWeight ?? '',
                 'aria-label': `${translate('poolCostWeight')}: ${name}`, 'aria-invalid': invalid('costWeight'),
                 onChange: event => updateRow(index, { costWeight: event.target.value === '' ? undefined : event.target.value }) }),
               fieldError(errors.costWeight)),
-            element('div', { className: 'submodel-field' },
+            element('div', { className: 'swarm-system-field' },
               element('span', null, translate('poolNote')),
               element('input', { type: 'text', value: textOf(row.note), maxLength: 120, placeholder: translate('poolNotePlaceholder'),
                 'aria-label': `${translate('poolNote')}: ${name}`, 'aria-invalid': invalid('note'),
                 onChange: event => updateRow(index, { note: event.target.value }) }),
               fieldError(errors.note))),
-          element('div', { className: 'submodel-pool-flags' },
+          element('div', { className: 'swarm-system-pool-flags' },
             element('label', null,
               element('input', { type: 'checkbox', checked: row.preferred === true, 'aria-invalid': invalid('preferred'),
                 onChange: event => updateRow(index, { preferred: event.target.checked }) }),
@@ -1212,50 +1212,50 @@ window.__ModuleLoader__.load({
               element('input', { type: 'checkbox', checked: row.protected === true, 'aria-invalid': invalid('protected'),
                 onChange: event => updateRow(index, { protected: event.target.checked }) }),
               translate('poolProtected')),
-            errors.preferred ? element('span', { className: 'submodel-field-error', role: 'alert' }, translate(errors.preferred)) : null,
-            errors.protected ? element('span', { className: 'submodel-field-error', role: 'alert' }, translate(errors.protected)) : null),
-          allowed && !allowed.has(keyOf(row)) ? element('p', { className: 'submodel-field-error' }, translate('notAuthorized')) : null);
+            errors.preferred ? element('span', { className: 'swarm-system-field-error', role: 'alert' }, translate(errors.preferred)) : null,
+            errors.protected ? element('span', { className: 'swarm-system-field-error', role: 'alert' }, translate(errors.protected)) : null),
+          allowed && !allowed.has(keyOf(row)) ? element('p', { className: 'swarm-system-field-error' }, translate('notAuthorized')) : null);
       };
       const renderTier = key => {
         const entries = entriesOf(key);
         const title = key === 'invalid' ? translate('poolTierInvalid') : translate(modelTierKey(key));
         const help = key === 'invalid' ? translate('poolRowInvalid') : translate(`${modelTierKey(key)}Help`);
-        return element('div', { className: 'submodel-tier-group', key, 'data-submodel-pool-tier-group': key },
-          element('div', { className: 'submodel-tier-head' },
+        return element('div', { className: 'swarm-system-tier-group', key, 'data-swarm-system-pool-tier-group': key },
+          element('div', { className: 'swarm-system-tier-head' },
             element('h5', null, title),
-            key === 'invalid' ? null : element('span', { className: 'submodel-chip' }, translate('poolRowCount', { count: entries.length }))),
+            key === 'invalid' ? null : element('span', { className: 'swarm-system-chip' }, translate('poolRowCount', { count: entries.length }))),
           text(`${key}-help`, help),
           entries.length
-            ? element('ol', { className: 'submodel-list', 'data-submodel-pool-tier': key, 'aria-label': title },
+            ? element('ol', { className: 'swarm-system-list', 'data-swarm-system-pool-tier': key, 'aria-label': title },
               ...entries.map((entry, tierIndex) => renderRow(entry, tierIndex, key)))
             : null,
           key === 'invalid' ? null : addPicker(key));
       };
       const edgeCount = rows.filter(row => UI_EDGE_MODEL_TIERS.includes(row.tier)).length;
       const hasErrors = !state.valid;
-      return element('div', { ref: rootRef, className: 'submodel-group', 'data-submodel-pool': '' },
-        element('div', { className: 'submodel-group-head' }, element('h5', null, translate('modelPool')),
+      return element('div', { ref: rootRef, className: 'swarm-system-group', 'data-swarm-system-pool': '' },
+        element('div', { className: 'swarm-system-group-head' }, element('h5', null, translate('modelPool')),
           text('pool-help', translate('modelPoolHelp'))),
-        hasErrors ? element('p', { className: 'submodel-callout', 'data-tone': 'danger', 'data-submodel-pool-errors': '', role: 'alert' }, translate('poolInvalid')) : null,
-        element('div', { className: 'submodel-choice-fields' },
-          element('div', { className: 'submodel-field' },
+        hasErrors ? element('p', { className: 'swarm-system-callout', 'data-tone': 'danger', 'data-swarm-system-pool-errors': '', role: 'alert' }, translate('poolInvalid')) : null,
+        element('div', { className: 'swarm-system-choice-fields' },
+          element('div', { className: 'swarm-system-field' },
             element('label', { htmlFor: `${edgeId}-default` }, translate('poolDefaultTier')),
             element('select', { id: `${edgeId}-default`, value: defaultTier,
               onChange: event => updatePool({ defaultTier: event.target.value }) },
               ...UI_MODEL_TIERS.map(tier => element('option', { key: tier, value: tier }, `${translate(modelTierKey(tier))} · ${tier}`)))),
-          element('div', { className: 'submodel-field' },
+          element('div', { className: 'swarm-system-field' },
             element('span', null, translate('paidBeforeFallback')),
-            element('label', { className: 'submodel-field' },
+            element('label', { className: 'swarm-system-field' },
               element('input', { type: 'checkbox', checked: paidBeforeFallback, onChange: event => updatePool({ paidBeforeFallback: event.target.checked }) }),
-              element('span', { className: 'submodel-muted' }, translate('paidBeforeFallbackHelp'))))),
-        rows.length === 0 ? element('p', { className: 'submodel-empty' }, translate('poolEmpty')) : null,
-        element('div', { className: 'submodel-group-head' }, element('h5', null, translate('coreTiers'))),
+              element('span', { className: 'swarm-system-muted' }, translate('paidBeforeFallbackHelp'))))),
+        rows.length === 0 ? element('p', { className: 'swarm-system-empty' }, translate('poolEmpty')) : null,
+        element('div', { className: 'swarm-system-group-head' }, element('h5', null, translate('coreTiers'))),
         rows.some(row => !UI_MODEL_TIERS.includes(row.tier)) ? renderTier('invalid') : null,
         ...UI_CORE_MODEL_TIERS.map(renderTier),
-        element('div', { className: 'submodel-tier-head' },
+        element('div', { className: 'swarm-system-tier-head' },
           element('h5', null, translate('edgeTiers')),
           button(`${translate(edgeOpen ? 'collapse' : 'expand')} · ${translate('poolEdgeToggle', { count: edgeCount })}`, () => setEdgeOpen(open => !open), undefined, undefined,
-            { 'aria-expanded': edgeOpen, 'aria-controls': `${edgeId}-edge`, 'data-submodel-pool-toggle': '' })),
+            { 'aria-expanded': edgeOpen, 'aria-controls': `${edgeId}-edge`, 'data-swarm-system-pool-toggle': '' })),
         element('div', { id: `${edgeId}-edge`, hidden: !edgeOpen }, ...UI_EDGE_MODEL_TIERS.map(renderTier)));
     }
 
@@ -1269,44 +1269,44 @@ window.__ModuleLoader__.load({
       });
       const legacyEditors = ['executors', 'experts'].map(group => element(OrderedModels, { key: group, group, rows: groups[group],
         update: rows => change('modelGroups', { ...groups, [group]: rows }), models, catalog, catalogStatus, allowed, grant, policy, translate }));
-      return element('section', { className: 'submodel-section', 'aria-label': translate('models') },
-        element('div', { className: 'submodel-section-head' }, element('h4', null, translate('models')),
+      return element('section', { className: 'swarm-system-section', 'aria-label': translate('models') },
+        element('div', { className: 'swarm-system-section-head' }, element('h4', null, translate('models')),
           text('order-help', translate('orderHelp'))),
         catalogStatus === 'ready' && models.length === 0
-          ? element('div', { className: 'submodel-callout', 'data-tone': 'warning' },
+          ? element('div', { className: 'swarm-system-callout', 'data-tone': 'warning' },
             element('p', null, translate('noModelsHelp')), button(translate('retryCatalog'), reloadCatalog)) : null,
         catalogStatus === 'offline'
-          ? element('div', { className: 'submodel-callout', 'data-tone': 'warning' }, element('p', null, translate('offline'))) : null,
+          ? element('div', { className: 'swarm-system-callout', 'data-tone': 'warning' }, element('p', null, translate('offline'))) : null,
         catalogStatus === 'partial' || catalogStatus === 'error'
-          ? element('div', { className: 'submodel-callout', 'data-tone': 'warning' },
+          ? element('div', { className: 'swarm-system-callout', 'data-tone': 'warning' },
             element('p', null, translate(catalogStatus === 'error' ? 'directoryFailedAll' : 'directoryFailed')),
             button(translate('retryCatalog'), reloadCatalog)) : null,
         pool.mode === 'corrupt'
-          ? element('div', { className: 'submodel-callout', 'data-tone': 'danger', 'data-submodel-pool-corrupt': '',
-            'data-submodel-invalid': '', tabIndex: -1, role: 'alert' },
+          ? element('div', { className: 'swarm-system-callout', 'data-tone': 'danger', 'data-swarm-system-pool-corrupt': '',
+            'data-swarm-system-invalid': '', tabIndex: -1, role: 'alert' },
             element('p', null, translate('modelPoolCorrupt')), button(translate('switchToModelPool'), switchToPool))
           : null,
         pool.mode === 'legacy'
-          ? element('div', { className: 'submodel-group', 'data-submodel-pool': 'legacy' },
-            element('div', { className: 'submodel-group-head' }, element('h5', null, translate('modelPool')),
+          ? element('div', { className: 'swarm-system-group', 'data-swarm-system-pool': 'legacy' },
+            element('div', { className: 'swarm-system-group-head' }, element('h5', null, translate('modelPool')),
               text('pool-legacy-notice', translate('legacyPoolNotice'))),
-            element('p', { className: 'submodel-callout', 'data-tone': 'warning' }, translate('poolLegacyOverview')),
-            button(translate('switchToModelPool'), switchToPool, undefined, undefined, { 'data-submodel-pool-switch': '' }))
+            element('p', { className: 'swarm-system-callout', 'data-tone': 'warning' }, translate('poolLegacyOverview')),
+            button(translate('switchToModelPool'), switchToPool, undefined, undefined, { 'data-swarm-system-pool-switch': '' }))
           : null,
         pool.mode === 'pool'
           ? element(UnifiedPoolFields, { value: settings.modelPool, change, models, catalog, catalogStatus, allowed, grant, policy, translate })
           : null,
-        pool.mode === 'legacy' && legacyLists ? element('p', { className: 'submodel-callout', 'data-tone': 'warning' }, translate('legacyLists')) : null,
+        pool.mode === 'legacy' && legacyLists ? element('p', { className: 'swarm-system-callout', 'data-tone': 'warning' }, translate('legacyLists')) : null,
         pool.mode === 'legacy' ? legacyEditors : null);
     }
 
     /** The page's focal point: what the saved draft does right now, and what is still missing. */
     function Overview({ groups, mode, issues, accessKnown, accessEnabled, changed, stale, numbersInvalid, policy, pool, roles, rolesInvalid, policyInvalid, catalogStatus, catalog, translate }) {
-      const route = (key, rows, emptyKey, required) => element('div', { className: 'submodel-overview-row', key },
+      const route = (key, rows, emptyKey, required) => element('div', { className: 'swarm-system-overview-row', key },
         element('dt', null, translate(key)),
         element('dd', rows.length ? null : { 'data-empty': required ? 'required' : 'optional' },
           rows.length ? labelOf(rows[0], catalog) : translate(emptyKey),
-          rows.length > 1 ? element('span', { className: 'submodel-overview-more' }, translate('backups', { count: rows.length - 1 })) : null));
+          rows.length > 1 ? element('span', { className: 'swarm-system-overview-more' }, translate('backups', { count: rows.length - 1 })) : null));
       const notes = issues.map(issue => ({ ...issue, tone: issue.key === 'needExecutor' ? 'danger' : 'warning' }));
       if (numbersInvalid) notes.push({ key: 'fixNumbers', tone: 'danger' });
       if (rolesInvalid) notes.push({ key: 'invalidRoles', tone: 'danger' });
@@ -1321,38 +1321,38 @@ window.__ModuleLoader__.load({
       const tierLevels = policy.protectedTiers.length ? policy.protectedTiers.map(tier => translate(modelTierKey(tier))).join(' / ') : translate('protectionNone');
       const poolTier = pool.mode === 'pool' ? pool.pool.defaultTier : '';
       const edgeRows = pool.mode === 'pool' ? pool.pool.rows.filter(row => UI_EDGE_MODEL_TIERS.includes(row.tier)).length : 0;
-      return element('section', { className: 'submodel-overview', 'aria-label': translate('overview') },
+      return element('section', { className: 'swarm-system-overview', 'aria-label': translate('overview') },
         element('h4', null, translate('overview')),
         element('dl', null,
           route('routine', groups.executors, 'notChosen', true),
           route('hard', groups.experts, 'optionalNone', false),
-          element('div', { className: 'submodel-overview-row', key: 'modelPool' },
+          element('div', { className: 'swarm-system-overview-row', key: 'modelPool' },
             element('dt', null, translate('modelPool')),
             element('dd', pool.mode === 'pool' ? null : { 'data-empty': pool.mode === 'corrupt' ? 'required' : 'optional' },
               pool.mode === 'corrupt' ? translate('modelPoolCorrupt')
                 : pool.mode === 'legacy' ? translate('poolLegacyOverview')
                   : translate('poolOverview', { rows: pool.pool.rows.length, tier: translate(modelTierKey(poolTier)) }),
               pool.mode === 'pool'
-                ? element('span', { className: 'submodel-overview-more' }, translate('poolEdgeCount', { count: edgeRows })) : null)),
-          element('div', { className: 'submodel-overview-row', key: 'watchdog' },
+                ? element('span', { className: 'swarm-system-overview-more' }, translate('poolEdgeCount', { count: edgeRows })) : null)),
+          element('div', { className: 'swarm-system-overview-row', key: 'watchdog' },
             element('dt', null, translate('watchdog')),
             element('dd', mode === 'off' ? { 'data-empty': 'optional' } : null, translate(modeLabels[mode] ?? 'off'))),
-          element('div', { className: 'submodel-overview-row', key: 'expertRoles' },
+          element('div', { className: 'swarm-system-overview-row', key: 'expertRoles' },
             element('dt', null, translate('expertRoles')),
             element('dd', rolesInvalid ? { 'data-empty': 'required' } : roles.length ? null : { 'data-empty': 'optional' },
               rolesInvalid ? translate('invalidRoles') : roles.length
                 ? translate('rolesOverview', { count: roles.length, protected: protectedRoles }) : translate('rolesEmpty'))),
-          element('div', { className: 'submodel-overview-row', key: 'effortPolicy' },
+          element('div', { className: 'swarm-system-overview-row', key: 'effortPolicy' },
             element('dt', null, translate('effortPolicy')),
             element('dd', policyInvalid ? { 'data-empty': 'required' } : null,
               policyInvalid ? translate('invalidPolicy') : element('span', null, translate('protectedEffortsOverview', { levels })),
-              element('span', { className: 'submodel-overview-more' },
+              element('span', { className: 'swarm-system-overview-more' },
                 translate('protectedModelTiersOverview', { tiers: tierLevels })),
-              element('span', { className: 'submodel-overview-more' },
+              element('span', { className: 'swarm-system-overview-more' },
                 `${translate('protectRescueRole')}: ${translate(policy.protectRescueRole ? 'on' : 'off')}`),
-              element('span', { className: 'submodel-overview-more' },
+              element('span', { className: 'swarm-system-overview-more' },
                 `${translate('preferHeterogeneousReview')}: ${translate(policy.preferHeterogeneousReview ? 'on' : 'off')}`)))),
-        notes.length ? element('ul', { className: 'submodel-checks' },
+        notes.length ? element('ul', { className: 'swarm-system-checks' },
           ...notes.map(note => element('li', { key: note.key, 'data-tone': note.tone },
             translate(note.key === 'needAccess' && accessEnabled === false ? 'needAccessOff' : note.key,
               note.count === undefined ? undefined : { count: note.count })))) : null);
@@ -1367,50 +1367,50 @@ window.__ModuleLoader__.load({
       const tierLevels = policy.protectedTiers.length ? policy.protectedTiers.map(tier => translate(modelTierKey(tier))).join(' / ') : translate('protectionNone');
       const summary = translate('protectionOverview', { levels, rescue: translate(policy.protectRescueRole ? 'on' : 'off') });
       const invalidProps = invalid ? { 'aria-invalid': 'true', 'aria-describedby': `${id}-error` } : {};
-      return element('div', { className: 'submodel-group', 'data-submodel-policy': '' },
-        element('div', { className: 'submodel-group-head' }, element('h5', null, translate('effortPolicy')),
+      return element('div', { className: 'swarm-system-group', 'data-swarm-system-policy': '' },
+        element('div', { className: 'swarm-system-group-head' }, element('h5', null, translate('effortPolicy')),
           text('policy-help', translate('protectedEffortsHelp'))),
-        invalid ? element('p', { className: 'submodel-field-error', id: `${id}-error`, role: 'alert' }, translate('invalidPolicy')) : null,
-        element('p', { className: 'submodel-callout', 'data-tone': 'info', 'data-submodel-tier-vs-effort': '', role: 'note' },
+        invalid ? element('p', { className: 'swarm-system-field-error', id: `${id}-error`, role: 'alert' }, translate('invalidPolicy')) : null,
+        element('p', { className: 'swarm-system-callout', 'data-tone': 'info', 'data-swarm-system-tier-vs-effort': '', role: 'note' },
           translate('tierVsEffort')),
         element('fieldset', { 'aria-describedby': `${id}-efforts` },
           element('legend', null, translate('protectedEfforts')),
-          element('div', { className: 'submodel-choices' }, ...UI_EFFORT_TIERS.map(tier => {
+          element('div', { className: 'swarm-system-choices' }, ...UI_EFFORT_TIERS.map(tier => {
             const checked = policy.protectedEfforts.includes(tier);
             return element('label', { key: tier },
               element('input', { type: 'checkbox', checked, ...invalidProps, onChange: event => toggleTier(tier, event.target.checked) }),
               `${translate(tierKey(tier))}${checked ? ` · ${translate('protectedTag')}` : ''}`);
           })),
-          element('p', { className: 'submodel-muted', id: `${id}-efforts` }, translate('protectedEffortsHelp'))),
-        element('fieldset', { 'aria-describedby': `${id}-model-tiers`, 'data-submodel-protected-tiers': '' },
+          element('p', { className: 'swarm-system-muted', id: `${id}-efforts` }, translate('protectedEffortsHelp'))),
+        element('fieldset', { 'aria-describedby': `${id}-model-tiers`, 'data-swarm-system-protected-tiers': '' },
           element('legend', null, translate('protectedModelTiers')),
-          element('div', { className: 'submodel-choices' }, ...UI_MODEL_TIERS.map(tier => {
+          element('div', { className: 'swarm-system-choices' }, ...UI_MODEL_TIERS.map(tier => {
             const checked = policy.protectedTiers.includes(tier);
             return element('label', { key: tier },
               element('input', { type: 'checkbox', checked, ...invalidProps,
-                'data-submodel-protected-tier': tier,
+                'data-swarm-system-protected-tier': tier,
                 'aria-label': `${translate('protectedModelTiers')}: ${translate(modelTierKey(tier))}`,
                 onChange: event => toggleModelTier(tier, event.target.checked) }),
               `${translate(modelTierKey(tier))}${checked ? ` · ${translate('protectedTag')}` : ''}`);
           })),
-          element('p', { className: 'submodel-muted', id: `${id}-model-tiers` }, translate('protectedModelTiersHelp'))),
+          element('p', { className: 'swarm-system-muted', id: `${id}-model-tiers` }, translate('protectedModelTiersHelp'))),
         element('fieldset', { 'aria-describedby': `${id}-rescue` },
-          element('div', { className: 'submodel-choices' },
+          element('div', { className: 'swarm-system-choices' },
             element('label', null,
               element('input', { type: 'checkbox', checked: policy.protectRescueRole, ...(invalid ? { 'aria-describedby': `${id}-error` } : {}),
                 onChange: event => update({ protectRescueRole: event.target.checked }) }),
               translate('protectRescueRole'))),
-          element('p', { className: 'submodel-muted', id: `${id}-rescue` }, translate('protectRescueRoleHelp')),
-          element('p', { className: 'submodel-muted' }, translate('allowProtectedHelp'))),
+          element('p', { className: 'swarm-system-muted', id: `${id}-rescue` }, translate('protectRescueRoleHelp')),
+          element('p', { className: 'swarm-system-muted' }, translate('allowProtectedHelp'))),
         element('fieldset', { 'aria-describedby': `${id}-hetero` },
-          element('div', { className: 'submodel-choices' },
+          element('div', { className: 'swarm-system-choices' },
             element('label', null,
               element('input', { type: 'checkbox', checked: policy.preferHeterogeneousReview, ...(invalid ? { 'aria-describedby': `${id}-error` } : {}),
                 onChange: event => update({ preferHeterogeneousReview: event.target.checked }) }),
               translate('preferHeterogeneousReview'))),
-          element('p', { className: 'submodel-muted', id: `${id}-hetero` }, translate('preferHeterogeneousReviewHelp'))),
-        element('p', { className: 'submodel-muted', role: 'status' }, summary,
-          element('span', { className: 'submodel-overview-more' }, translate('protectedModelTiersOverview', { tiers: tierLevels }))));
+          element('p', { className: 'swarm-system-muted', id: `${id}-hetero` }, translate('preferHeterogeneousReviewHelp'))),
+        element('p', { className: 'swarm-system-muted', role: 'status' }, summary,
+          element('span', { className: 'swarm-system-overview-more' }, translate('protectedModelTiersOverview', { tiers: tierLevels }))));
     }
 
     function ExpertRolesFields({ value, corrupt = false, configuredModels, configuredKeys, catalog, policy, change, savedRevision, translate }) {
@@ -1429,12 +1429,12 @@ window.__ModuleLoader__.load({
       const draftErrors = form === null ? {} : roleErrors(form, draftIndex, draftList, configuredKeys);
       const write = list => change('expertRoles', { roles: list });
       const focusIn = selector => requestAnimationFrame(() => scopeRef.current?.querySelector(selector)?.focus());
-      const focusEdit = index => focusIn(`[data-submodel-role-edit="${index}"]`);
+      const focusEdit = index => focusIn(`[data-swarm-system-role-edit="${index}"]`);
       // Keyboard users keep their place: after a removal, focus the next row's remove button or the add button.
       const focusAfterRemoveRole = (index) => requestAnimationFrame(() => {
         const scope = scopeRef.current;
-        const removes = scope?.querySelectorAll('[data-submodel-role-remove]') ?? [];
-        (removes[Math.min(index, removes.length - 1)] ?? scope?.querySelector('[data-submodel-role-add]'))?.focus();
+        const removes = scope?.querySelectorAll('[data-swarm-system-role-remove]') ?? [];
+        (removes[Math.min(index, removes.length - 1)] ?? scope?.querySelector('[data-swarm-system-role-add]'))?.focus();
       });
       const startEdit = (index) => {
         const role = roles[index];
@@ -1445,13 +1445,13 @@ window.__ModuleLoader__.load({
         const index = editing;
         setEditing(null);
         setForm(null);
-        if (typeof index === 'number') focusEdit(index); else focusIn('[data-submodel-role-add]');
+        if (typeof index === 'number') focusEdit(index); else focusIn('[data-swarm-system-role-add]');
       };
       const patchForm = fields => setForm(current => ({ ...current, ...fields }));
       const commitEdit = () => {
         if (form === null) return;
         if (Object.keys(draftErrors).length > 0) {
-          requestAnimationFrame(() => scopeRef.current?.querySelector('.submodel-role-form [aria-invalid="true"]')?.focus());
+          requestAnimationFrame(() => scopeRef.current?.querySelector('.swarm-system-role-form [aria-invalid="true"]')?.focus());
           return;
         }
         const index = draftIndex;
@@ -1479,14 +1479,14 @@ window.__ModuleLoader__.load({
         write(reorder(roles, index, by));
         if (editing === index) setEditing(target);
         else if (editing === target) setEditing(index);
-        requestAnimationFrame(() => scopeRef.current?.querySelector(`[data-submodel-role-${by < 0 ? 'up' : 'down'}="${target}"]`)?.focus());
+        requestAnimationFrame(() => scopeRef.current?.querySelector(`[data-swarm-system-role-${by < 0 ? 'up' : 'down'}="${target}"]`)?.focus());
       };
       const confirmDefaults = () => {
         change('expertRoles', 'defaults');
         setConfirmRestore(false);
         setEditing(null);
         setForm(null);
-        focusIn('[data-submodel-role-restore]');
+        focusIn('[data-swarm-system-role-restore]');
       };
       const bindingRows = (role) => {
         const rows = configuredModels.map(model => ({ ...pair(model), label: labelOf(model, catalog) }));
@@ -1494,7 +1494,7 @@ window.__ModuleLoader__.load({
         if (hasPair(role) && !configuredKeys.has(keyOf(role))) rows.push({ provider: role.provider, model: role.model, label: `${textOf(role.provider)}/${textOf(role.model)}`, stale: true });
         return rows;
       };
-      const errorLine = (key, message) => message ? element('p', { className: 'submodel-field-error', id: `${formId}-${key}-error` }, translate(message)) : null;
+      const errorLine = (key, message) => message ? element('p', { className: 'swarm-system-field-error', id: `${formId}-${key}-error` }, translate(message)) : null;
       const invalidProps = key => draftErrors[key] ? { 'aria-invalid': 'true', 'aria-describedby': `${formId}-${key}-error` } : {};
       const groupLabel = group => translate(group === 'executors' ? 'roleGroupExecutors' : 'roleGroupExperts');
       const bindingLabel = role => hasPair(role) ? (configuredKeys.has(keyOf(role)) ? labelOf(role, catalog) : `${textOf(role.provider)}/${textOf(role.model)}`) : translate('roleNoBinding');
@@ -1514,31 +1514,31 @@ window.__ModuleLoader__.load({
         const bound = hasPair(form) ? catalog.get(keyOf(form)) : undefined;
         const formTier = typeof form.defaultTier === 'string' ? form.defaultTier : '';
         const formTierInvalid = formTier !== '' && !UI_MODEL_TIERS.includes(formTier);
-        return element('div', { className: 'submodel-role-form' },
-          element('label', { className: 'submodel-field' }, element('span', null, translate('roleId')),
+        return element('div', { className: 'swarm-system-role-form' },
+          element('label', { className: 'swarm-system-field' }, element('span', null, translate('roleId')),
             element('input', { id: `${formId}-id`, type: 'text', value: textOf(form.id), readOnly: !isNew, maxLength: 32, ...invalidProps('id'),
               onChange: event => patchForm({ id: event.target.value }) }),
             errorLine('id', draftErrors.id),
             errorLine('builtIn', draftErrors.builtIn)),
-          element('label', { className: 'submodel-field' }, element('span', null, translate('roleName')),
+          element('label', { className: 'swarm-system-field' }, element('span', null, translate('roleName')),
             element('input', { id: `${formId}-name`, type: 'text', value: textOf(form.name), maxLength: 40, ...invalidProps('name'),
               onChange: event => patchForm({ name: event.target.value }) }),
             errorLine('name', draftErrors.name)),
-          element('label', { className: 'submodel-field' }, element('span', null, translate('roleGroup')),
+          element('label', { className: 'swarm-system-field' }, element('span', null, translate('roleGroup')),
             element('select', { id: `${formId}-group`, value: textOf(form.defaultGroup) || 'experts', ...invalidProps('group'),
               onChange: event => patchForm({ defaultGroup: event.target.value }) },
               element('option', { value: 'executors' }, groupLabel('executors')),
               element('option', { value: 'experts' }, groupLabel('experts'))),
             errorLine('group', draftErrors.group)),
-          element('label', { className: 'submodel-field' }, element('span', null, translate('roleDefaultTier')),
+          element('label', { className: 'swarm-system-field' }, element('span', null, translate('roleDefaultTier')),
             element('select', { id: `${formId}-tier`, value: formTier, ...invalidProps('tier'),
               onChange: event => patchForm({ defaultTier: event.target.value }) },
               formTierInvalid ? element('option', { value: formTier, disabled: true }, translate('roleTierInvalid')) : null,
               element('option', { value: '' }, translate('roleTierInherit')),
               ...UI_MODEL_TIERS.map(tier => element('option', { key: tier, value: tier }, translate(modelTierKey(tier))))),
             errorLine('tier', draftErrors.tier),
-            element('p', { className: 'submodel-muted' }, translate('roleDefaultTierHelp'))),
-          element('label', { className: 'submodel-field' }, element('span', null, translate('roleBinding')),
+            element('p', { className: 'swarm-system-muted' }, translate('roleDefaultTierHelp'))),
+          element('label', { className: 'swarm-system-field' }, element('span', null, translate('roleBinding')),
             element('select', { id: bindingId, value: hasPair(form) ? keyOf(form) : '',
               ...invalidProps('binding'), 'aria-describedby': [draftErrors.binding ? `${bindingId}-error` : '', `${bindingId}-help`].filter(Boolean).join(' '),
               onChange: event => {
@@ -1550,27 +1550,27 @@ window.__ModuleLoader__.load({
               ...options.map(row => element('option', { key: keyOf(row), value: keyOf(row), disabled: Boolean(row.stale) },
                 row.stale ? `${row.label} — ${translate('roleBindingUnavailable')}` : row.label))),
             errorLine('binding', draftErrors.binding),
-            element('p', { className: 'submodel-muted', id: `${bindingId}-help` }, translate('roleBindingHelp'))),
-          element('label', { className: 'submodel-field' }, element('span', null, translate('roleDefaultEffort')),
+            element('p', { className: 'swarm-system-muted', id: `${bindingId}-help` }, translate('roleBindingHelp'))),
+          element('label', { className: 'swarm-system-field' }, element('span', null, translate('roleDefaultEffort')),
             element(EffortTier, { id: `${formId}-effort`, label: `${translate('roleDefaultEffort')}: ${textOf(form.name) || textOf(form.id)}`,
               value: textOf(form.defaultEffort), policy, known: Boolean(bound), efforts: bound?.efforts ?? [],
               ...invalidProps('effort'), translate, onChange: next => patchForm({ defaultEffort: next }) }),
             errorLine('effort', draftErrors.effort)),
-          element('label', { className: 'submodel-field submodel-role-full' }, element('span', null, translate('roleDescription')),
+          element('label', { className: 'swarm-system-field swarm-system-role-full' }, element('span', null, translate('roleDescription')),
             element('textarea', { id: `${formId}-description`, rows: 2, value: textOf(form.description), ...invalidProps('description'),
               onChange: event => patchForm({ description: event.target.value }) }),
             errorLine('description', draftErrors.description)),
-          element('label', { className: 'submodel-field submodel-role-full' }, element('span', null, translate('rolePrompt')),
+          element('label', { className: 'swarm-system-field swarm-system-role-full' }, element('span', null, translate('rolePrompt')),
             element('textarea', { id: `${formId}-prompt`, rows: 3, value: textOf(form.promptTemplate), ...invalidProps('prompt'),
               onChange: event => patchForm({ promptTemplate: event.target.value }) }),
             errorLine('prompt', draftErrors.prompt)),
-          element('div', { className: 'submodel-choices submodel-role-full' },
+          element('div', { className: 'swarm-system-choices swarm-system-role-full' },
             element('label', null,
               element('input', { type: 'checkbox', checked: form.protected === true, ...invalidProps('protected'),
                 onChange: event => patchForm({ protected: event.target.checked }) }),
               translate('roleProtected')),
             errorLine('protected', draftErrors.protected)),
-          element('div', { className: 'submodel-role-actions submodel-role-full' },
+          element('div', { className: 'swarm-system-role-actions swarm-system-role-full' },
             button(translate('saveRole'), commitEdit, false),
             button(translate('cancel'), cancelEdit, false)));
       };
@@ -1579,51 +1579,51 @@ window.__ModuleLoader__.load({
         const rowError = Object.values(errors[index])[0];
         const name = textOf(role.name) || textOf(role.id);
         const open = editing === index;
-        return element('li', { key: `${textOf(role.id) || 'role'}-${index}`, className: 'submodel-choice', 'data-submodel-role': textOf(role.id) },
-          element('div', { className: 'submodel-choice-head' },
-            element('span', { className: 'submodel-rank', 'aria-hidden': 'true' }, String(index + 1)),
-            element('div', { className: 'submodel-choice-title' },
-              element('span', { className: 'submodel-model-name' }, name),
-              element('span', { className: 'submodel-muted' }, textOf(role.id)),
-              element('span', { className: 'submodel-chip' }, translate(role.builtIn === true ? 'roleBuiltIn' : 'roleCustom')),
-              role.protected === true ? element('span', { className: 'submodel-chip', 'data-tone': 'warning' }, translate('protectedTag')) : null),
-            element('div', { className: 'submodel-row-actions' },
+        return element('li', { key: `${textOf(role.id) || 'role'}-${index}`, className: 'swarm-system-choice', 'data-swarm-system-role': textOf(role.id) },
+          element('div', { className: 'swarm-system-choice-head' },
+            element('span', { className: 'swarm-system-rank', 'aria-hidden': 'true' }, String(index + 1)),
+            element('div', { className: 'swarm-system-choice-title' },
+              element('span', { className: 'swarm-system-model-name' }, name),
+              element('span', { className: 'swarm-system-muted' }, textOf(role.id)),
+              element('span', { className: 'swarm-system-chip' }, translate(role.builtIn === true ? 'roleBuiltIn' : 'roleCustom')),
+              role.protected === true ? element('span', { className: 'swarm-system-chip', 'data-tone': 'warning' }, translate('protectedTag')) : null),
+            element('div', { className: 'swarm-system-row-actions' },
               button(translate('edit'), () => { if (open) { setEditing(null); setForm(null); focusEdit(index); } else startEdit(index); },
                 undefined, `${translate('edit')}: ${name}`,
-                { ...(rowError ? { 'data-submodel-invalid': '' } : {}), 'data-submodel-role-edit': String(index) }),
+                { ...(rowError ? { 'data-swarm-system-invalid': '' } : {}), 'data-swarm-system-role-edit': String(index) }),
               // Boundary moves stay focusable (aria-disabled) so the focused arrow survives reaching an end.
               button('↑', () => { if (index > 0) moveRole(index, -1); }, undefined, `${translate('up')}: ${name}`,
-                { className: 'submodel-icon-button', title: translate('up'), 'aria-disabled': index === 0 ? 'true' : undefined, 'data-submodel-role-up': String(index) }),
+                { className: 'swarm-system-icon-button', title: translate('up'), 'aria-disabled': index === 0 ? 'true' : undefined, 'data-swarm-system-role-up': String(index) }),
               button('↓', () => { if (index < roles.length - 1) moveRole(index, 1); }, undefined, `${translate('down')}: ${name}`,
-                { className: 'submodel-icon-button', title: translate('down'), 'aria-disabled': index === roles.length - 1 ? 'true' : undefined, 'data-submodel-role-down': String(index) }),
+                { className: 'swarm-system-icon-button', title: translate('down'), 'aria-disabled': index === roles.length - 1 ? 'true' : undefined, 'data-swarm-system-role-down': String(index) }),
               button(translate('remove'), () => removeRole(index), undefined, `${translate('remove')}: ${name}`,
-                { className: 'submodel-quiet-button', 'data-submodel-role-remove': String(index) }))),
-          element('p', { className: 'submodel-muted' },
+                { className: 'swarm-system-quiet-button', 'data-swarm-system-role-remove': String(index) }))),
+          element('p', { className: 'swarm-system-muted' },
             `${translate('roleGroup')}: ${groupLabel(textOf(role.defaultGroup) || 'experts')} · ${translate('roleDefaultTier')}: ${tierSummary(role)} · ${translate('roleDefaultEffort')}: ${effortSummary(role)} · ${translate('roleBinding')}: ${bindingLabel(role)}`),
-          rowError && !open ? element('p', { className: 'submodel-field-error', 'data-submodel-invalid': '' }, translate(rowError)) : null,
+          rowError && !open ? element('p', { className: 'swarm-system-field-error', 'data-swarm-system-invalid': '' }, translate(rowError)) : null,
           open ? roleForm(false) : null);
       };
-      return element('div', { ref: scopeRef, className: 'submodel-group', 'data-submodel-roles': '' },
-        element('div', { className: 'submodel-group-head' }, element('h5', null, translate('expertRoles')),
+      return element('div', { ref: scopeRef, className: 'swarm-system-group', 'data-swarm-system-roles': '' },
+        element('div', { className: 'swarm-system-group-head' }, element('h5', null, translate('expertRoles')),
           text('roles-help', translate('expertRolesHelp'))),
         roles.length || editing === 'new'
-          ? element('ol', { className: 'submodel-list' }, ...roles.map(roleRow),
-            editing === 'new' ? element('li', { key: 'new-role', className: 'submodel-choice', 'data-submodel-role': 'new' },
-              element('div', { className: 'submodel-choice-head' },
-                element('span', { className: 'submodel-rank', 'aria-hidden': 'true' }, String(roles.length + 1)),
-                element('div', { className: 'submodel-choice-title' },
-                  element('span', { className: 'submodel-model-name' }, translate('roleCustom')))),
+          ? element('ol', { className: 'swarm-system-list' }, ...roles.map(roleRow),
+            editing === 'new' ? element('li', { key: 'new-role', className: 'swarm-system-choice', 'data-swarm-system-role': 'new' },
+              element('div', { className: 'swarm-system-choice-head' },
+                element('span', { className: 'swarm-system-rank', 'aria-hidden': 'true' }, String(roles.length + 1)),
+                element('div', { className: 'swarm-system-choice-title' },
+                  element('span', { className: 'swarm-system-model-name' }, translate('roleCustom')))),
               roleForm(true)) : null)
-          : element('p', { className: 'submodel-empty', 'data-tone': corrupt ? 'danger' : 'warning',
-            'data-submodel-invalid': corrupt ? '' : undefined, tabIndex: corrupt ? -1 : undefined }, translate(corrupt ? 'rolesCorrupt' : 'rolesEmpty')),
-        element('div', { className: 'submodel-role-actions' },
-          button(translate('addRole'), startAdd, false, undefined, { 'data-submodel-role-add': '' }),
+          : element('p', { className: 'swarm-system-empty', 'data-tone': corrupt ? 'danger' : 'warning',
+            'data-swarm-system-invalid': corrupt ? '' : undefined, tabIndex: corrupt ? -1 : undefined }, translate(corrupt ? 'rolesCorrupt' : 'rolesEmpty')),
+        element('div', { className: 'swarm-system-role-actions' },
+          button(translate('addRole'), startAdd, false, undefined, { 'data-swarm-system-role-add': '' }),
           confirmRestore
-            ? element('div', { className: 'submodel-callout', 'data-tone': 'warning', role: 'status' },
+            ? element('div', { className: 'swarm-system-callout', 'data-tone': 'warning', role: 'status' },
               element('p', null, translate('restoreRolesConfirm')),
-              button(translate('confirmRestore'), confirmDefaults, false, undefined, { 'data-submodel-role-confirm': '' }),
-              button(translate('cancel'), () => { setConfirmRestore(false); focusIn('[data-submodel-role-restore]'); }, false))
-            : button(translate('restoreDefaultRoles'), () => setConfirmRestore(true), false, undefined, { 'data-submodel-role-restore': '' })));
+              button(translate('confirmRestore'), confirmDefaults, false, undefined, { 'data-swarm-system-role-confirm': '' }),
+              button(translate('cancel'), () => { setConfirmRestore(false); focusIn('[data-swarm-system-role-restore]'); }, false))
+            : button(translate('restoreDefaultRoles'), () => setConfirmRestore(true), false, undefined, { 'data-swarm-system-role-restore': '' })));
     }
 
     const CARD_MODE_KEYS = { serial: 'cardModeSerial', partial_parallel: 'cardModePartialParallel', parallel: 'cardModeParallel' };
@@ -1632,7 +1632,7 @@ window.__ModuleLoader__.load({
       const roleOf = roleId => Array.isArray(roles) ? roles.find(role => isRoleObject(role) && role.id === roleId) : undefined;
       const protectedTiers = Array.isArray(policy?.protectedTiers) ? policy.protectedTiers : UI_EFFORT_POLICY_DEFAULTS.protectedTiers;
       const slotView = (slot, index) => {
-        if (!isRoleObject(slot)) return element('li', { key: `slot-${index}`, className: 'submodel-card-slot submodel-muted' }, translate('cardNoSlots'));
+        if (!isRoleObject(slot)) return element('li', { key: `slot-${index}`, className: 'swarm-system-card-slot swarm-system-muted' }, translate('cardNoSlots'));
         const roleId = textOf(slot.role);
         const role = roleOf(roleId);
         const tier = roleTierOf(roleId, roles);
@@ -1645,18 +1645,18 @@ window.__ModuleLoader__.load({
           min: typeof slot.minCount === 'number' ? slot.minCount : count,
           max: typeof slot.maxCount === 'number' ? slot.maxCount : count,
         }) : '';
-        return element('li', { key: `slot-${textOf(slot.slotId) || index}-${index}`, className: 'submodel-card-slot',
-          'data-submodel-card-slot': textOf(slot.slotId) || `slot-${index}` },
-          element('div', { className: 'submodel-card-slot-head' },
+        return element('li', { key: `slot-${textOf(slot.slotId) || index}-${index}`, className: 'swarm-system-card-slot',
+          'data-swarm-system-card-slot': textOf(slot.slotId) || `slot-${index}` },
+          element('div', { className: 'swarm-system-card-slot-head' },
             element('strong', null, textOf(slot.slotId) || `slot-${index}`),
-            element('span', { className: 'submodel-muted' }, `role: ${roleId || '—'}`),
-            isProtected ? element('span', { className: 'submodel-chip', 'data-tone': 'accent' }, translate('protectedTag')) : null),
-          element('p', { className: 'submodel-muted' },
+            element('span', { className: 'swarm-system-muted' }, `role: ${roleId || '—'}`),
+            isProtected ? element('span', { className: 'swarm-system-chip', 'data-tone': 'accent' }, translate('protectedTag')) : null),
+          element('p', { className: 'swarm-system-muted' },
             `${translate('cardSlotCount')}: ${count}${range ? ` · ${range}` : ''} · ${translate(slot.when === 'blocked_and_authorized' ? 'cardSlotWhenBlocked' : 'cardSlotWhenAlways')}`),
-          element('p', { className: 'submodel-muted' },
+          element('p', { className: 'swarm-system-muted' },
             `${translate('cardTier')}: ${translate(modelTierKey(tier))}${isProtected ? ` · ${translate('protectedTag')}` : ''}`),
-          blockedBy.length ? element('p', { className: 'submodel-muted' }, translate('cardBlockedBy', { slots: blockedBy.join(', ') })) : null,
-          scopes.length ? element('p', { className: 'submodel-muted' }, `${translate('cardWriteScopes')}: ${scopes.join(', ')}`) : null);
+          blockedBy.length ? element('p', { className: 'swarm-system-muted' }, translate('cardBlockedBy', { slots: blockedBy.join(', ') })) : null,
+          scopes.length ? element('p', { className: 'swarm-system-muted' }, `${translate('cardWriteScopes')}: ${scopes.join(', ')}`) : null);
       };
       const cardView = (rawCard, index) => {
         const card = isRoleObject(rawCard) ? rawCard : {};
@@ -1665,40 +1665,40 @@ window.__ModuleLoader__.load({
         const mode = CARD_MODE_KEYS[card.mode] ? translate(CARD_MODE_KEYS[card.mode]) : textOf(card.mode) || '—';
         const slots = Array.isArray(card.slots) ? card.slots : [];
         const conflicts = detectWriteScopeConflicts(slots);
-        return element('article', { key: `${textOf(card.id) || 'card'}-${index}`, className: 'submodel-card',
-          'data-submodel-team-card': textOf(card.id) || `card-${index}`, 'data-submodel-card-mode': textOf(card.mode) },
-          element('div', { className: 'submodel-card-head' },
-            element('h5', null, name, nameEn ? element('span', { className: 'submodel-muted' }, ` · ${nameEn}`) : null),
-            element('span', { className: 'submodel-chip' }, translate(card.builtIn === true ? 'teamCardsBuiltIn' : 'teamCardsCustom'))),
-          textOf(card.description) ? element('p', { className: 'submodel-muted' }, textOf(card.description)) : null,
-          element('p', { className: 'submodel-muted' }, `${translate('cardMode')}: ${mode}`),
+        return element('article', { key: `${textOf(card.id) || 'card'}-${index}`, className: 'swarm-system-card',
+          'data-swarm-system-team-card': textOf(card.id) || `card-${index}`, 'data-swarm-system-card-mode': textOf(card.mode) },
+          element('div', { className: 'swarm-system-card-head' },
+            element('h5', null, name, nameEn ? element('span', { className: 'swarm-system-muted' }, ` · ${nameEn}`) : null),
+            element('span', { className: 'swarm-system-chip' }, translate(card.builtIn === true ? 'teamCardsBuiltIn' : 'teamCardsCustom'))),
+          textOf(card.description) ? element('p', { className: 'swarm-system-muted' }, textOf(card.description)) : null,
+          element('p', { className: 'swarm-system-muted' }, `${translate('cardMode')}: ${mode}`),
           slots.length
-            ? element('ol', { className: 'submodel-card-slots', 'aria-label': translate('cardSlots') }, ...slots.map(slotView))
-            : element('p', { className: 'submodel-muted' }, translate('cardNoSlots')),
+            ? element('ol', { className: 'swarm-system-card-slots', 'aria-label': translate('cardSlots') }, ...slots.map(slotView))
+            : element('p', { className: 'swarm-system-muted' }, translate('cardNoSlots')),
           conflicts.length
-            ? element('ul', { className: 'submodel-card-conflicts', 'data-submodel-card-conflicts': '' },
-              ...conflicts.map((conflict, conflictIndex) => element('li', { key: `${conflict.slotA}:${conflict.slotB}:${conflictIndex}`, className: 'submodel-field-error' },
+            ? element('ul', { className: 'swarm-system-card-conflicts', 'data-swarm-system-card-conflicts': '' },
+              ...conflicts.map((conflict, conflictIndex) => element('li', { key: `${conflict.slotA}:${conflict.slotB}:${conflictIndex}`, className: 'swarm-system-field-error' },
                 translate('cardWriteScopeConflict', {
                   slotA: conflict.slotA, slotB: conflict.slotB, pathA: conflict.paths[0], pathB: conflict.paths[1],
                 }))))
-            : element('p', { className: 'submodel-muted', 'data-submodel-card-conflicts': '' }, translate('cardWriteScopeNone')),
-          element('p', { className: 'submodel-muted' }, translate('cardWriteScopeHint')));
+            : element('p', { className: 'swarm-system-muted', 'data-swarm-system-card-conflicts': '' }, translate('cardWriteScopeNone')),
+          element('p', { className: 'swarm-system-muted' }, translate('cardWriteScopeHint')));
       };
-      return element('div', { className: 'submodel-group', 'data-submodel-team-cards': '' },
-        element('div', { className: 'submodel-group-head' }, element('h5', null, translate('teamCards')),
+      return element('div', { className: 'swarm-system-group', 'data-swarm-system-team-cards': '' },
+        element('div', { className: 'swarm-system-group-head' }, element('h5', null, translate('teamCards')),
           text('team-cards-help', translate('teamCardsHelp'))),
-        element('p', { className: 'submodel-callout', 'data-tone': 'info', 'data-submodel-zero-activation': '', role: 'note' },
+        element('p', { className: 'swarm-system-callout', 'data-tone': 'info', 'data-swarm-system-zero-activation': '', role: 'note' },
           translate('zeroActivationPreview'), element('br'), translate('zeroActivationPreviewHelp')),
         state.corrupt
-          ? element('p', { className: 'submodel-callout', 'data-tone': 'danger', 'data-submodel-team-cards-corrupt': '',
-            'data-submodel-invalid': '', tabIndex: -1, role: 'alert' }, translate('teamCardsCorrupt'))
-          : element('div', { className: 'submodel-card-grid', 'data-submodel-team-cards-custom': state.custom ? '' : undefined },
-            element('p', { className: 'submodel-muted' }, state.custom ? translate('teamCardsCustom') : translate('teamCardsDefaults')),
+          ? element('p', { className: 'swarm-system-callout', 'data-tone': 'danger', 'data-swarm-system-team-cards-corrupt': '',
+            'data-swarm-system-invalid': '', tabIndex: -1, role: 'alert' }, translate('teamCardsCorrupt'))
+          : element('div', { className: 'swarm-system-card-grid', 'data-swarm-system-team-cards-custom': state.custom ? '' : undefined },
+            element('p', { className: 'swarm-system-muted' }, state.custom ? translate('teamCardsCustom') : translate('teamCardsDefaults')),
             ...state.cards.map((card, index) => cardView(card, index))));
     }
 
     function RoleAndEffortFields({ effortPolicy, policyInvalid, roles, rolesInvalid, rolesCorrupt, teamCards, configuredModels, configuredKeys, catalog, change, savedRevision, translate }) {
-      return element('section', { className: 'submodel-section', 'aria-label': `${translate('expertRoles')} · ${translate('teamCards')} · ${translate('effortPolicy')}` },
+      return element('section', { className: 'swarm-system-section', 'aria-label': `${translate('expertRoles')} · ${translate('teamCards')} · ${translate('effortPolicy')}` },
         element(ExpertRolesFields, { value: roles, corrupt: rolesCorrupt, configuredModels, configuredKeys, catalog, policy: effortPolicy, change, savedRevision, translate }),
         element(TeamCardsFields, { value: teamCards, roles, policy: effortPolicy, translate }),
         element(EffortPolicyFields, { policy: effortPolicy, invalid: policyInvalid, change, translate }));
@@ -1707,13 +1707,13 @@ window.__ModuleLoader__.load({
     function NumberField({ title, field, value, minimum, maximum, step = 1, help, error, onChange }) {
       const id = useId();
       const described = [error ? `${id}-error` : '', help ? `${id}-help` : ''].filter(Boolean).join(' ');
-      return element('div', { className: 'submodel-field' }, element('label', { htmlFor: id }, title),
+      return element('div', { className: 'swarm-system-field' }, element('label', { htmlFor: id }, title),
         element('input', { id, type: 'number', inputMode: step === 1 ? 'numeric' : 'decimal',
-          'data-submodel-number': field, min: minimum, max: maximum, step, required: true,
+          'data-swarm-system-number': field, min: minimum, max: maximum, step, required: true,
           'aria-invalid': error ? 'true' : undefined, 'aria-describedby': described || undefined,
           value: value ?? '', onChange: event => onChange(event.target.value) }),
-        error ? element('p', { id: `${id}-error`, className: 'submodel-field-error' }, error) : null,
-        help ? element('p', { id: `${id}-help`, className: 'submodel-muted' }, help) : null);
+        error ? element('p', { id: `${id}-error`, className: 'swarm-system-field-error' }, error) : null,
+        help ? element('p', { id: `${id}-help`, className: 'swarm-system-muted' }, help) : null);
     }
 
     function graceMilliseconds(seconds) {
@@ -1729,21 +1729,21 @@ window.__ModuleLoader__.load({
       const shown = watchdogFields(value);
       const active = value.mode !== 'off';
       const error = (field, key) => invalidNumber(field, value[field]) ? translate(key) : undefined;
-      return element('section', { className: 'submodel-section', 'aria-label': translate('watchdog') },
-        element('div', { className: 'submodel-section-head' },
-          element('h4', null, translate('watchdog'), element('span', { className: 'submodel-chip' }, translate('optional'))),
+      return element('section', { className: 'swarm-system-section', 'aria-label': translate('watchdog') },
+        element('div', { className: 'swarm-system-section-head' },
+          element('h4', null, translate('watchdog'), element('span', { className: 'swarm-system-chip' }, translate('optional'))),
           text('watchdog-help', translate('watchdogHelp'))),
-        element('fieldset', { className: 'submodel-modes', 'data-submodel-mode': value.mode },
+        element('fieldset', { className: 'swarm-system-modes', 'data-swarm-system-mode': value.mode },
           element('legend', null, translate('mode')),
-          element('div', { className: 'submodel-mode-grid' }, ...Object.entries(modeLabels).map(([mode, label]) =>
-            element('label', { key: mode, className: 'submodel-mode', 'data-checked': value.mode === mode ? '' : undefined },
+          element('div', { className: 'swarm-system-mode-grid' }, ...Object.entries(modeLabels).map(([mode, label]) =>
+            element('label', { key: mode, className: 'swarm-system-mode', 'data-checked': value.mode === mode ? '' : undefined },
               element('input', { type: 'radio', name, value: mode, checked: value.mode === mode, onChange: () => update({ mode }) }),
-              element('span', { className: 'submodel-mode-text' },
-                element('span', { className: 'submodel-mode-title' }, translate(label)),
-                element('span', { className: 'submodel-muted' }, translate(`${label}Help`))))))),
-        active || shown.size > 0 ? element('div', { className: 'submodel-rules' },
+              element('span', { className: 'swarm-system-mode-text' },
+                element('span', { className: 'swarm-system-mode-title' }, translate(label)),
+                element('span', { className: 'swarm-system-muted' }, translate(`${label}Help`))))))),
+        active || shown.size > 0 ? element('div', { className: 'swarm-system-rules' },
           active ? element('fieldset', null, element('legend', null, translate('tiers')),
-            element('div', { className: 'submodel-choices' }, ...['executor', 'expert'].map(tier => element('label', { key: tier },
+            element('div', { className: 'swarm-system-choices' }, ...['executor', 'expert'].map(tier => element('label', { key: tier },
               element('input', { type: 'checkbox', checked: value.tiers.includes(tier),
                 disabled: value.tiers.length === 1 && value.tiers.includes(tier),
                 onChange: event => update({ tiers: event.target.checked ? [...value.tiers, tier] : value.tiers.filter(other => other !== tier) }) }),
@@ -1970,7 +1970,7 @@ window.__ModuleLoader__.load({
             const badCount = [policyBad, rolesBad, poolBad, cardsBad].filter(Boolean).length;
             setFeedback(badCount > 1 ? 'invalid'
               : policyBad ? 'invalidPolicy' : rolesBad ? 'invalidRoles' : poolBad ? 'invalidPool' : 'invalidCards');
-            event.currentTarget.querySelector('[aria-invalid="true"], [data-submodel-invalid]')?.focus();
+            event.currentTarget.querySelector('[aria-invalid="true"], [data-swarm-system-invalid]')?.focus();
             return;
           }
           if (Object.hasOwn(patch, 'effortPolicy')) patch.effortPolicy = normalizePolicy(patch.effortPolicy) ?? patch.effortPolicy;
@@ -2031,22 +2031,22 @@ window.__ModuleLoader__.load({
         const rolesInvalid = rolesCorruptNow || roles.some((role, index) => Object.keys(roleErrors(role, index, roles, configuredKeys)).length > 0);
         const numbersInvalid = Boolean(settings.watchdog)
           && Object.keys(watchdogLimits).some(field => invalidNumber(field, settings.watchdog[field]));
-        const feedbackLine = element('p', { className: 'submodel-feedback', role: banner ? undefined : 'status',
+        const feedbackLine = element('p', { className: 'swarm-system-feedback', role: banner ? undefined : 'status',
           'data-tone': status && status !== banner ? statusTones[status] ?? 'neutral' : undefined },
           status && status !== banner ? translate(status) : '');
         const recovery = problem === 'loadFailed' || problem === 'transport'
           ? button(translate('retry'), reload, saving) : null;
         const staleAction = isStale && canEdit ? button(translate('retain'), review, saving) : null;
-        const bannerLine = banner ? element('div', { className: 'submodel-banner', role: 'alert',
+        const bannerLine = banner ? element('div', { className: 'swarm-system-banner', role: 'alert',
           'data-tone': statusTones[banner] ?? 'warning' },
           element('p', null, translate(banner)), banner === staleKind ? staleAction : recovery) : null;
-        return element('section', { className: 'submodel-settings', 'data-submodel-settings': '' }, element('style', null, style),
-          element('header', { className: 'submodel-header' },
+        return element('section', { className: 'swarm-system-settings', 'data-swarm-system-settings': '' }, element('style', null, style),
+          element('header', { className: 'swarm-system-header' },
             element('h3', null, translate('title')),
-            element('p', { className: 'submodel-intro' }, translate('intro'))),
+            element('p', { className: 'swarm-system-intro' }, translate('intro'))),
           ready ? element('form', { onSubmit: save, noValidate: true, 'aria-busy': saving },
             bannerLine,
-            element('fieldset', { disabled: !canEdit || saving, className: 'submodel-models', 'data-locked': canEdit ? undefined : '' },
+            element('fieldset', { disabled: !canEdit || saving, className: 'swarm-system-models', 'data-locked': canEdit ? undefined : '' },
               element(Overview, { groups, mode: settings.watchdog?.mode ?? 'off', changed, stale: isStale, numbersInvalid,
                 policy: effortPolicy, pool: poolState(settings.modelPool), roles, rolesInvalid, policyInvalid,
                 catalogStatus: catalogState.status, catalog, translate, accessKnown: allowed !== undefined,
@@ -2060,16 +2060,16 @@ window.__ModuleLoader__.load({
                 configuredModels, configuredKeys, catalog,
                 change: edit, savedRevision: saved.revision, translate }),
               element(MonitoringFields, { value: settings.watchdog, grouped: Boolean(settings.modelGroups?.executors), change: edit, translate })),
-            element('div', { className: 'submodel-savebar',
+            element('div', { className: 'swarm-system-savebar',
               'data-pinned': changed || saving || isStale || banner !== '' || feedback !== '' ? '' : undefined },
               feedbackLine,
-              element('div', { className: 'submodel-savebar-actions' },
+              element('div', { className: 'swarm-system-savebar-actions' },
                 recovery,
                 staleAction,
                 changed ? button(translate('discard'), () => { grantGuard.current?.invalidate(); setDraft(null); setFeedback(''); }, saving) : null,
-                element('button', { type: 'submit', className: 'submodel-save', disabled: !canEdit || !changed || isStale || saving },
+                element('button', { type: 'submit', className: 'swarm-system-save', disabled: !canEdit || !changed || isStale || saving },
                   translate('save')))))
-            : element('div', { className: 'submodel-state' }, feedbackLine, recovery));
+            : element('div', { className: 'swarm-system-state' }, feedbackLine, recovery));
       };
     }
 
@@ -2094,7 +2094,7 @@ window.__ModuleLoader__.load({
           // The generation is read by the editor itself: a replaced connection refreshes the
           // settings mirror in place, so the page keeps working instead of demanding a reload.
           updateEditor(makeEditor({
-            form: forms.get('submodel'), authForm: forms.get('subagent-model-selection-settings'),
+            form: forms.get('swarm-system'), authForm: forms.get('subagent-model-selection-settings'),
             mirror: forms.describe(), generation, getRemote: () => bound.remote,
             catalogCall: () => modelCatalogCall(bound),
           }));
@@ -2106,7 +2106,7 @@ window.__ModuleLoader__.load({
           const Settings = useSyncExternalStore(subscribe, readEditor);
           if (view !== 'page') return null;
           return Settings ? element(Settings, { t: translate }) : element('section', {
-            className: 'submodel-settings', 'data-submodel-settings': '',
+            className: 'swarm-system-settings', 'data-swarm-system-settings': '',
           }, element('h3', null, translate('title')), element('p', { role: 'status' }, translate('unavailable')));
         }
         function SidebarIcon(props) {
@@ -2125,12 +2125,12 @@ window.__ModuleLoader__.load({
         function SidebarMainPanel({ t: translate }) {
           const Settings = useSyncExternalStore(subscribe, readEditor);
           return element('div', {
-            className: 'submodel-main-page', 'data-submodel-main-page': '',
+            className: 'swarm-system-main-page', 'data-swarm-system-main-page': '',
             style: { height: '100%', overflow: 'auto', padding: '24px', boxSizing: 'border-box' },
           }, element('div', {
             style: { maxWidth: '960px', margin: '0 auto' },
           }, Settings ? element(Settings, { t: translate }) : element('section', {
-            className: 'submodel-settings', 'data-submodel-settings': '',
+            className: 'swarm-system-settings', 'data-swarm-system-settings': '',
           }, element('h3', null, translate('title')), element('p', { role: 'status' }, translate('unavailable')))));
         }
         const sidebarLabel = () => {
@@ -2149,17 +2149,17 @@ window.__ModuleLoader__.load({
             : 'Delegation settings';
         };
         ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
-          name: 'plugins.bundle.config', id: 'submodel-settings', key: 'dsh-submodel', locale: namespace,
+          name: 'plugins.bundle.config', id: 'swarm-system-settings', key: 'dsh-swarm-system', locale: namespace,
         }, Panel));
         try {
           ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-            name: 'sidebar.panellist', id: 'submodel-settings', order: 80, label: sidebarLabel, locale: namespace,
+            name: 'sidebar.panellist', id: 'swarm-system-settings', order: 80, label: sidebarLabel, locale: namespace,
           }, SidebarIcon));
           ctx.slots.inject('main', () => ctx.slots.register({
-            name: 'main', key: 'submodel-settings', locale: namespace,
+            name: 'main', key: 'swarm-system-settings', locale: namespace,
           }, SidebarMainPanel));
         } catch (error) {
-          console.warn('dsh-submodel: failed to register sidebar/main slots', error);
+          console.warn('dsh-swarm-system: failed to register sidebar/main slots', error);
         }
       },
     };

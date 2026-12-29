@@ -14,7 +14,7 @@
 # npm 侧一次性前置（在 npm 包设置里配置，属敏感操作需密码/2FA）：
 #   Provider: GitHub Actions
 #   Organization or user: Sheldon-Bacchus
-#   Repository: swarm-system（npm 包名仍为 dsh-submodel）
+#   Repository: swarm-system（npm 包名：dsh-swarm-system）
 #   Workflow filename: release.yml
 #   Environment:（留空）
 #   并允许 Direct publish（npm publish）。
@@ -25,11 +25,11 @@ name: release
 on:
   push:
     tags:
-      - 'v*'
+      - 'swarm-system-v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: '已存在的注解 tag（例如 v0.4.0；手动复跑只接受同一已存在 tag）'
+        description: '已存在的注解 tag（例如 swarm-system-v1.0.0-rc.1；手动复跑只接受同一已存在 tag）'
         required: true
         type: string
 
@@ -65,7 +65,7 @@ jobs:
           else
             TAG="$INPUT_TAG"
           fi
-          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+          if ! printf '%s' "$TAG" | grep -Eq '^swarm-system-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
             echo "tag 格式非法：$TAG" >&2
             exit 1
           fi
@@ -92,7 +92,7 @@ jobs:
             exit 1
           fi
 
-          VERSION="${TAG#v}"
+          VERSION="${TAG#swarm-system-v}"
           MANIFEST_VERSION="$(node -p "require('./package.json').version")"
           if [ "$VERSION" != "$MANIFEST_VERSION" ]; then
             echo "package.json 版本 $MANIFEST_VERSION 与 tag $TAG 不一致" >&2
@@ -151,9 +151,7 @@ jobs:
       - name: 自动化门禁（不可跳过）
         run: |
           set -euo pipefail
-          node tests/unit/flash-routing-fixture.mjs ./lib
-          node tests/unit/public-profile-smoke.mjs
-          python -m unittest discover -s tests/unit -v
+          npm test
 
       - name: 按 tag 提交的 Git 原始 blob 重新打包并比对注解摘要
         id: package
@@ -171,8 +169,8 @@ jobs:
           node -e '
             const fs = require("fs");
             const data = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/dry-run.json", "utf8"));
-            if (!data[0] || !Array.isArray(data[0].files) || data[0].files.length !== 16) {
-              console.error("npm pack --dry-run 文件数不是 16");
+            if (!data[0] || !Array.isArray(data[0].files) || data[0].files.length !== 22) {
+              console.error("npm pack --dry-run 文件数不是 22");
               process.exit(1);
             }
           '
@@ -195,10 +193,10 @@ jobs:
         run: |
           set -euo pipefail
           STATUS="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
-            --output /dev/null --write-out '%{http_code}' "https://registry.npmjs.org/dsh-submodel/$VERSION")"
+            --output /dev/null --write-out '%{http_code}' "https://registry.npmjs.org/dsh-swarm-system/$VERSION")"
           case "$STATUS" in
-            404) echo "发布目标 dsh-submodel@$VERSION 尚未发布" ;;
-            200) echo "发布目标已占用：dsh-submodel@$VERSION" >&2; exit 1 ;;
+            404) echo "发布目标 dsh-swarm-system@$VERSION 尚未发布" ;;
+            200) echo "发布目标已占用：dsh-swarm-system@$VERSION" >&2; exit 1 ;;
             *) echo "无法确认发布目标是否可用，HTTP $STATUS" >&2; exit 1 ;;
           esac
 
@@ -228,14 +226,14 @@ jobs:
           # 40 × 20 秒 ≈ 13 分钟，仍在 job 的 30 分钟上限内；失败时仍是一个真实失败。
           for attempt in $(seq 1 40); do
             rm -f "$REG_DIR"/*.tgz 2>/dev/null || true
-            if npm pack "dsh-submodel@$VERSION" --ignore-scripts --pack-destination "$REG_DIR" >/dev/null 2>&1; then
+            if npm pack "dsh-swarm-system@$VERSION" --ignore-scripts --pack-destination "$REG_DIR" >/dev/null 2>&1; then
               REG_TGZ="$(ls -1 "$REG_DIR"/*.tgz 2>/dev/null | head -n 1)"
               if [ -z "$REG_TGZ" ]; then
                 echo 'registry 下载没有生成包文件' >&2
                 exit 1
               fi
               node scripts/verify-package.mjs "$REG_TGZ" --expect-content-sha256 "$CONTENT_SHA"
-              echo "registry 上的 dsh-submodel@$VERSION 与 tag 注解内容摘要一致"
+              echo "registry 上的 dsh-swarm-system@$VERSION 与 tag 注解内容摘要一致"
               exit 0
             fi
             echo "registry 尚未可取到同一内容（第 $attempt/40 次），稍后重试…"

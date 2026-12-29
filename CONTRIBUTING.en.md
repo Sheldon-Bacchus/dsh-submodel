@@ -7,7 +7,7 @@ try** — what to run, what to say, and what not to bring along, all up front.
 
 ## Boundaries first
 
-`dsh-submodel` does one thing: give the native `subagent` a reusable default delegation
+`dsh-swarm-system` does one thing: give the native `subagent` a reusable default delegation
 policy, plus a single entry point for delegation, `delegate_task`. The following are out of
 scope — please check before filing:
 

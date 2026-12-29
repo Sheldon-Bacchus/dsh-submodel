@@ -1,8 +1,8 @@
 # 派活模型设置 · Subagent model settings
 
-**给多个套餐排好备选，给不同任务挑对模型。** `dsh-submodel` 是 DeepSeek Harness（DSH）的多渠道、多模型路由插件，只管派给子代理的工作。
+**给多个套餐排好备选，给不同任务挑对模型。** `dsh-swarm-system` 是 DeepSeek Harness（DSH）的多渠道、多模型路由插件，只管派给子代理的工作。
 
-**Give your plans a backup and pick the right model for each job.** `dsh-submodel` is a multi-provider, multi-model routing plugin for delegated work in DeepSeek Harness (DSH).
+**Give your plans a backup and pick the right model for each job.** `dsh-swarm-system` is a multi-provider, multi-model routing plugin for delegated work in DeepSeek Harness (DSH).
 
 - **多套餐接力 · Subscription failover**：同一模型的不同渠道，可以排在同一组。遇到符合条件的限流等失败时，可尝试下一位。5 小时限额只是使用场景，插件不读套餐额度或重置时间。
 
@@ -19,4 +19,4 @@
 
   *以上为未发布契约：已通过离线门禁（L2），真实宿主设置页与实机会话验收（L3）尚未执行。 This is an unreleased contract: offline gates pass (L2); the real host settings page and live conversation acceptance (L3) have not been executed.*
 
-项目主页、安装说明与更新日志 · Project home, install guide and changelog: [Sheldon-Bacchus/swarm-system](https://github.com/Sheldon-Bacchus/swarm-system)（npm: `dsh-submodel`）
+项目主页、安装说明与更新日志 · Project home, install guide and changelog: [Sheldon-Bacchus/swarm-system](https://github.com/Sheldon-Bacchus/swarm-system)（npm: `dsh-swarm-system`）

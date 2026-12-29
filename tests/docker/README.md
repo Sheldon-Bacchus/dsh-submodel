@@ -1,6 +1,6 @@
-# dsh-submodel Docker 测试环境
+# dsh-swarm-system Docker 测试环境
 
-用于在不重启、不触碰开发用 DSH Desktop 的情况下，在独立容器里测试 `dsh-submodel` 插件。
+用于在不重启、不触碰开发用 DSH Desktop 的情况下，在独立容器里测试 `dsh-swarm-system` 插件。
 容器里运行真实的 `@deepseek-ai/dsh` Web 应用，插件从当前仓库目录挂载进去；每个 DSH 版本有
 自己的镜像、容器和持久化数据卷。
 
@@ -14,7 +14,7 @@ pwsh scripts/dsh-docker.ps1 up
 
 命令会：
 
-1. 构建 `dsh-submodel-test:<DSH版本>` 镜像（首次构建需要下载 DSH 全部依赖，可能较慢；之后命中缓存）；
+1. 构建 `dsh-swarm-system-test:<DSH版本>` 镜像（首次构建需要下载 DSH 全部依赖，可能较慢；之后命中缓存）；
 2. 用当前仓库作为插件来源启动容器，创建或复用测试数据卷；
 3. 等 DSH Web 启动后打印只供本机登录的浏览器链接（链接含临时 token，不要外传）。
 
@@ -52,8 +52,8 @@ pwsh scripts/dsh-docker.ps1 refresh
 
 - `-DshVersion 0.3.0-rc.5`：切换容器内 DSH 版本（默认 `0.3.0-rc.5`）。不同版本使用不同镜像、容器名和数据卷，可同时启动多套环境（用 `-Port` 区分端口）。
 - `-Port 51880`：宿主机端口（默认 `51880`，仅绑定 `127.0.0.1`）。
-- `-PluginSource <目录或规格>`：默认当前仓库目录；也可传 `dsh-submodel@1.3.0` 之类 npm 规格，验证已发布版本。
-- `-SeedPatch <文件>`：首次创建测试 profile 时复制到 `profiles/web/cordis.patch.yml` 的补丁文件（例如预置 `dsh-submodel` 配置和模型渠道）。
+- `-PluginSource <目录或规格>`：默认当前仓库目录；也可传 `dsh-swarm-system@1.3.0` 之类 npm 规格，验证已发布版本。
+- `-SeedPatch <文件>`：首次创建测试 profile 时复制到 `profiles/web/cordis.patch.yml` 的补丁文件（例如预置 `dsh-swarm-system` 配置和模型渠道）。
 - `-SeedCredentials <文件>`：首次创建测试 `DSH_HOME` 时复制到 `.credentials.yaml` 的凭据文件（例如从现有环境复制一份供测试使用）。
 - `-Open`：启动后自动打开浏览器。
 - `-NodeImage <镜像>` / 环境变量 `DSH_TEST_NODE_IMAGE`：指定 Node 24.22.3+ 基础镜像。默认使用本机已有镜像，或依次尝试 `node:24.22.3-bookworm-slim` 与 `docker.m.daocloud.io/library/node:24.22.3-bookworm-slim`。
@@ -61,8 +61,8 @@ pwsh scripts/dsh-docker.ps1 refresh
 
 ## 隔离与数据
 
-- 插件来源以只读方式挂到容器 `/plugin`；测试 profile 里的 `node_modules/dsh-submodel` 链接到它。
-- 持久化卷 `dsh-submodel-test-home-<版本slug>` 挂到容器 `/data/dsh`（即 `DSH_HOME`），包含：
+- 插件来源以只读方式挂到容器 `/plugin`；测试 profile 里的 `node_modules/dsh-swarm-system` 链接到它。
+- 持久化卷 `dsh-swarm-system-test-home-<版本slug>` 挂到容器 `/data/dsh`（即 `DSH_HOME`），包含：
   - `profiles/web/`：Web profile 的 `cordis.patch.yml`、`package.json`、依赖；
   - `.credentials.yaml`：在测试 UI 里保存的凭据；
   - `sessions/`、`storages/`：测试会话与存储。
@@ -71,7 +71,7 @@ pwsh scripts/dsh-docker.ps1 refresh
 
 ## 已知边界
 
-- 容器运行的是 Web 应用（`dsh --profile web`），不是 Electron Desktop 外壳；`dsh-submodel` 的核心逻辑、设置页和对话都走同一套 Web/Host 代码，但 Desktop 专属宿主行不会在容器里。
+- 容器运行的是 Web 应用（`dsh --profile web`），不是 Electron Desktop 外壳；`dsh-swarm-system` 的核心逻辑、设置页和对话都走同一套 Web/Host 代码，但 Desktop 专属宿主行不会在容器里。
 - 容器内默认没有额外插件（例如 Desktop 里的桥接插件），行为更接近干净的 Web profile。
 - 真实对话会调用模型并消耗你配置的额度和 token；不想产生调用时只用 `verify` 和离线单测。
 - 首次构建镜像需要从 npm 下载 `@deepseek-ai/dsh` 的全部依赖，网络较慢时可能花费较长时间；构建结果会被 Docker 缓存。

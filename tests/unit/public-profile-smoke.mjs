@@ -144,7 +144,7 @@ await check('干净配置: executor 未配置 → error 文案逐字匹配，且
   });
   entry.apply(host.fakeCtx, entry.Config({ enabled: true }));
   const expected =
-    'dsh-submodel: config.executor.provider/model 未配置，自动委派不可用；可调用 `configure_submodel` 自动配置或按 README 的「配置」一节手动配置';
+    'dsh-swarm-system: config.executor.provider/model 未配置，自动委派不可用；可调用 `configure_swarm_system` 自动配置或按 README 的「配置」一节手动配置';
   assertEqual(host.logs.error, [expected], 'executor 未配置必须且只记一条 error（并指向自动配置向导）');
 });
 
@@ -154,7 +154,7 @@ await check('干净配置: 无 agentPresets 服务 → 每 agent 一次 warn（�
   const host = makeHost({ nativeDefinition: nativeWithRoute(), presetService: undefined, candidates: [candidate] });
   entry.apply(host.fakeCtx, entry.Config({ enabled: true, executor: CLEAN_EXECUTOR }));
   await sleep(30);
-  const expected = 'dsh-submodel: 当前 profile 无 agentPresets 服务，策略不生效';
+  const expected = 'dsh-swarm-system: 当前 profile 无 agentPresets 服务，策略不生效';
   assertEqual(host.logs.warn.filter((m) => m === expected).length, 1, '每 agent 一次 warn');
   assertEqual(host.registered, [], '服务缺失时不得注册任何工具');
 });
@@ -169,7 +169,7 @@ await check('干净配置: 原生 subagent 无选模参数 → warn 一次且不
   });
   entry.apply(host.fakeCtx, entry.Config({ enabled: true, executor: CLEAN_EXECUTOR }));
   await sleep(50);
-  const expected = 'dsh-submodel: 原生 subagent 未暴露 provider/model，delegate_task 不安装';
+  const expected = 'dsh-swarm-system: 原生 subagent 未暴露 provider/model，delegate_task 不安装';
   assertEqual(host.logs.warn.filter((m) => m === expected).length, 1, '每 agent 一次 warn');
   assertEqual(host.registered, [], '不得注册一个必然失败的 delegate_task');
 });
@@ -185,7 +185,7 @@ await check('干净配置: 未启用官方模型选择 → info 一次且策略�
   });
   entry.apply(host.fakeCtx, entry.Config({ enabled: true, executor: CLEAN_EXECUTOR }));
   await sleep(50);
-  const expected = 'dsh-submodel: 本会话未启用官方 subagent 模型选择，策略段不渲染；请在设置中启用 subagent-model-selection';
+  const expected = 'dsh-swarm-system: 本会话未启用官方 subagent 模型选择，策略段不渲染；请在设置中启用 subagent-model-selection';
   assert(host.registered.includes('delegate_task'), '工具仍按注册门控安装（只门控正文段）');
   assertEqual(host.assemblyListeners.length, 1, '必须挂上 assembly listener');
   const assembly = Object.freeze({
@@ -227,8 +227,8 @@ await check('干净配置: 通用路由正常安装，正文含配置的执行�
   assertEqual(resolved.sections[0].interpolate, false, '策略段必须关闭插值');
 });
 
-// ── ⑥ 自动配置向导：executor 未配置时 root 可见 configure_submodel ────────────
-await check('干净配置: executor 未配置 + 原生 subagent 可见 → 注册 configure_submodel', async () => {
+// ── ⑥ 自动配置向导：executor 未配置时 root 可见 configure_swarm_system ────────────
+await check('干净配置: executor 未配置 + 原生 subagent 可见 → 注册 configure_swarm_system', async () => {
   const candidate = rootCandidate();
   const host = makeHost({
     nativeDefinition: nativeWithRoute(),
@@ -238,14 +238,14 @@ await check('干净配置: executor 未配置 + 原生 subagent 可见 → 注�
   entry.apply(host.fakeCtx, entry.Config({ enabled: true }));
   await sleep(50);
   assert(
-    host.registered.includes('configure_submodel'),
+    host.registered.includes('configure_swarm_system'),
     `executor 未配置时顶层必须注册自动配置向导；实际注册: ${host.registered.join(',') || '空'}`,
   );
   assert(host.registered.includes('delegate_task'), 'delegate_task 仍要注册');
 });
 
 // ── ⑦ 自动配置向导：executor 已配置时不再注册 ────────────────────────────────
-await check('干净配置: executor 已配置 → configure_submodel 不注册', async () => {
+await check('干净配置: executor 已配置 → configure_swarm_system 不注册', async () => {
   const candidate = rootCandidate();
   const host = makeHost({
     nativeDefinition: nativeWithRoute(),
@@ -255,7 +255,7 @@ await check('干净配置: executor 已配置 → configure_submodel 不注册',
   entry.apply(host.fakeCtx, entry.Config({ enabled: true, executor: CLEAN_EXECUTOR }));
   await sleep(50);
   assert(
-    !host.registered.includes('configure_submodel'),
+    !host.registered.includes('configure_swarm_system'),
     `executor 已配置时不得注册自动配置向导；实际注册: ${host.registered.join(',') || '空'}`,
   );
   assert(host.registered.includes('delegate_task'), 'delegate_task 仍要注册');
@@ -454,8 +454,8 @@ await check('静态契约: fields 含全部字段、P3 与新 UI 组件及焦点
   assertEqual(JSON.parse(JSON.stringify(configExports.SETUP_FIELDS)), ['modelGroups', 'economyRoutes', 'effortPolicy', 'expertRoles'], 'legacy SETUP_FIELDS stays untouched');
   for (const needle of [
     'function EffortPolicyFields', 'function ExpertRolesFields', 'function RoleAndEffortFields', 'function EffortTier',
-    'focusAfterRemoveRole', 'data-submodel-role-remove', 'data-submodel-role-add', 'data-submodel-role-edit',
-    'data-submodel-invalid', 'aria-disabled', 'protectedTag', 'effortUnsupported', 'protectedEfforts.includes',
+    'focusAfterRemoveRole', 'data-swarm-system-role-remove', 'data-swarm-system-role-add', 'data-swarm-system-role-edit',
+    'data-swarm-system-invalid', 'aria-disabled', 'protectedTag', 'effortUnsupported', 'protectedEfforts.includes',
     "change('expertRoles', 'defaults')", 'restoreRolesConfirm', 'reviewOverlap', 'normalizeField', 'authorizationRows(',
     'invalidRoles', 'invalidPolicy',
   ]) {
@@ -528,13 +528,13 @@ await check('静态契约: 新增 EN/ZH 字典键对称、非空且不含私有�
 await check('静态契约: 四区 UI 标记、受保护档位与「模型档位 ≠ 思考强度」文案存在，且不宣称一键批派发', () => {
   const needles = [
     'function UnifiedPoolFields', 'function TeamCardsFields', 'function RoleAndEffortFields',
-    'data-submodel-pool', 'data-submodel-pool-switch', 'data-submodel-pool-tier-group',
-    'data-submodel-pool-up', 'data-submodel-pool-down', 'data-submodel-pool-remove',
-    'data-submodel-pool-add', 'data-submodel-pool-toggle', 'aria-expanded', 'aria-disabled',
-    'data-submodel-pool-corrupt', 'data-submodel-pool-errors',
-    'data-submodel-protected-tiers', 'data-submodel-protected-tier', 'data-submodel-tier-vs-effort',
-    'data-submodel-team-cards', 'data-submodel-team-card', 'data-submodel-card-mode',
-    'data-submodel-card-slot', 'data-submodel-card-conflicts', 'data-submodel-zero-activation',
+    'data-swarm-system-pool', 'data-swarm-system-pool-switch', 'data-swarm-system-pool-tier-group',
+    'data-swarm-system-pool-up', 'data-swarm-system-pool-down', 'data-swarm-system-pool-remove',
+    'data-swarm-system-pool-add', 'data-swarm-system-pool-toggle', 'aria-expanded', 'aria-disabled',
+    'data-swarm-system-pool-corrupt', 'data-swarm-system-pool-errors',
+    'data-swarm-system-protected-tiers', 'data-swarm-system-protected-tier', 'data-swarm-system-tier-vs-effort',
+    'data-swarm-system-team-cards', 'data-swarm-system-team-card', 'data-swarm-system-card-mode',
+    'data-swarm-system-card-slot', 'data-swarm-system-card-conflicts', 'data-swarm-system-zero-activation',
     'detectWriteScopeConflicts', 'UI_CORE_MODEL_TIERS', 'UI_EDGE_MODEL_TIERS',
     'protectedTiers', 'defaultTier', 'teamCards', 'modelPool', 'invalidPool', 'invalidCards',
   ];
@@ -568,7 +568,7 @@ function logicBlock(tag) {
   return clientSource.slice(start + open.length, end);
 }
 function loadClientLogic() {
-  const body = `${logicBlock('submodel-logic')}\n${logicBlock('submodel-roles-logic')}
+  const body = `${logicBlock('swarm-system-logic')}\n${logicBlock('swarm-system-roles-logic')}
 return { hasPair, keyOf, pair, labelOf, isReady, normalizePolicy, readSavedEffortPolicy, readSavedExpertRoles,
   roleTable, rolesOf, rolesCorrupt, normalizeField, roleIdent, roleErrors, effortEntry, tierOptions,
   extraEffortOption, writeScopesOverlap, detectWriteScopeConflicts, poolState, normalizePool, legacyPoolRows,
@@ -610,7 +610,7 @@ await check('行为契约: 损坏的 expertRoles 不静默展开为默认角色�
     'save() must block saving when expertRoles is corrupt (rolesCorrupt), matching Overview and policyBad',
   );
   assert(
-    clientSource.includes("'data-submodel-invalid': corrupt ? '' : undefined, tabIndex: corrupt ? -1 : undefined"),
+    clientSource.includes("'data-swarm-system-invalid': corrupt ? '' : undefined, tabIndex: corrupt ? -1 : undefined"),
     'rolesCorrupt hint must expose a focusable invalid anchor for save() error focusing',
   );
 });
@@ -850,7 +850,7 @@ await check('行为契约: client.js 注册左侧栏入口并复用 Editor，同
   const ctx = {
     effect: (setup) => setup(),
     inject: () => {},
-    locale: { register: () => () => {}, t: (key) => (key === 'submodel.settings.title' ? '派活设置' : key) },
+    locale: { register: () => () => {}, t: (key) => (key === 'swarm-system.settings.title' ? '派活设置' : key) },
     slots: {
       inject: (name, cb) => { injectedSlots.push(name); return cb(); },
       register: (meta, component) => { registered.push({ meta, component }); return () => {}; },
@@ -862,20 +862,20 @@ await check('行为契约: client.js 注册左侧栏入口并复用 Editor，同
   const sidebarReg = registered.find((r) => r.meta.name === 'sidebar.panellist');
   const mainReg = registered.find((r) => r.meta.name === 'main');
   assert(bundleReg && sidebarReg && mainReg, 'bundle, sidebar, and main registrations must all exist');
-  assertEqual(sidebarReg.meta.id, 'submodel-settings', 'sidebar id matches main key');
-  assertEqual(mainReg.meta.key, 'submodel-settings', 'main key matches sidebar id');
+  assertEqual(sidebarReg.meta.id, 'swarm-system-settings', 'sidebar id matches main key');
+  assertEqual(mainReg.meta.key, 'swarm-system-settings', 'main key matches sidebar id');
   assertEqual(sidebarReg.meta.label(), '派活设置', 'sidebar label resolves via locale');
   const icon = sidebarReg.component({ size: 18 });
   assertEqual([icon.type, icon.props.width, icon.props.height], ['svg', 18, 18], 'sidebar icon renders svg at requested size');
   const mainView = mainReg.component({ t: (key) => key });
-  assertEqual(mainView.props['data-submodel-main-page'], '', 'main panel renders without view=page gate');
+  assertEqual(mainView.props['data-swarm-system-main-page'], '', 'main panel renders without view=page gate');
   const bundleHidden = bundleReg.component({ t: (key) => key, view: 'card' });
   assertEqual(bundleHidden, null, 'bundle panel still hides non-page views');
 });
 
 // ── 输出 ─────────────────────────────────────────────────────────────────────
 await check('行为契约: 统一模型池支持同档指针拖拽重排且不干扰其他档位', () => {
-  for (const snippet of ['draggable: true', 'onDragStart:', 'onDragOver:', 'onDragLeave:', 'onDrop:', 'onDragEnd:', 'data-submodel-dragging', 'data-submodel-drag-over', 'const reorderRow =']) {
+  for (const snippet of ['draggable: true', 'onDragStart:', 'onDragOver:', 'onDragLeave:', 'onDrop:', 'onDragEnd:', 'data-swarm-system-dragging', 'data-swarm-system-drag-over', 'const reorderRow =']) {
     assert(clientSource.includes(snippet), `UnifiedPoolFields must include ${snippet}`);
   }
   const start = clientSource.indexOf('const reorderRow = (key, fromTierIndex, toTierIndex) =>');

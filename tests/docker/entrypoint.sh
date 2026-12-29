@@ -52,11 +52,11 @@ install_plugin() {
   fi
   rm -f "$install_log"
   local version="unknown"
-  local plugin_dir="$DSH_HOME/profiles/$PROFILE/node_modules/dsh-submodel"
+  local plugin_dir="$DSH_HOME/profiles/$PROFILE/node_modules/dsh-swarm-system"
   if [ -f "$plugin_dir/package.json" ]; then
     version="$(PLUGIN_DIR="$plugin_dir" node -e "try{console.log(require(process.env.PLUGIN_DIR + '/package.json').version)}catch{console.log('unknown')}")"
   fi
-  log "dsh-submodel installed (version: $version)"
+  log "dsh-swarm-system installed (version: $version)"
 }
 
 container_ip() {
@@ -97,20 +97,20 @@ verify() {
 
   local composed
   composed="$(dsh --profile "$PROFILE" --dump-config 2>/dev/null)"
-  if ! printf '%s\n' "$composed" | grep -q '^  name: dsh-submodel$'; then
-    log "verify: dsh-submodel bundle missing from composed config"
+  if ! printf '%s\n' "$composed" | grep -q '^  name: dsh-swarm-system$'; then
+    log "verify: dsh-swarm-system bundle missing from composed config"
     exit 1
   fi
-  if ! printf '%s\n' "$composed" | grep -q '^- id: submodel$'; then
-    log "verify: submodel row missing from composed config"
+  if ! printf '%s\n' "$composed" | grep -q '^- id: swarm-system$'; then
+    log "verify: swarm-system row missing from composed config"
     exit 1
   fi
-  log "verify: composed config includes dsh-submodel row"
+  log "verify: composed config includes dsh-swarm-system row"
 
-  if [ -f /plugin/package.json ] && [ -f "$DSH_HOME/profiles/$PROFILE/node_modules/dsh-submodel/package.json" ]; then
+  if [ -f /plugin/package.json ] && [ -f "$DSH_HOME/profiles/$PROFILE/node_modules/dsh-swarm-system/package.json" ]; then
     local expected actual
     expected="$(node -p "require('/plugin/package.json').version")"
-    actual="$(node -p "require(process.env.DSH_HOME + '/profiles/web/node_modules/dsh-submodel/package.json').version")"
+    actual="$(node -p "require(process.env.DSH_HOME + '/profiles/web/node_modules/dsh-swarm-system/package.json').version")"
     if [ "$expected" != "$actual" ]; then
       log "verify: installed plugin version $actual != source version $expected"
       exit 1
