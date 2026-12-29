@@ -6,12 +6,9 @@ English | [简体中文](SECURITY.md)
 
 **Report privately. Do not open a public issue.**
 
-Use GitHub's private vulnerability reporting: open this repository's **Security** tab and
-choose **Report a vulnerability**, or go directly to:
-
-```
-https://github.com/angel291592/dsh-submodel/security/advisories/new
-```
+GitHub private vulnerability reporting is enabled for this repository. Choose
+[Report a vulnerability](https://github.com/Sheldon-Bacchus/swarm-system/security/advisories/new) in the **Security** tab.
+If the form is temporarily unavailable, do not post vulnerability details in an issue, pull request, or other public page.
 
 A private advisory keeps the whole thing coordinated — confirm, fix, then disclose — before
 anyone else can read the details.

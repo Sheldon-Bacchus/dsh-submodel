@@ -11,10 +11,16 @@
 import { pathToFileURL } from 'node:url';
 import { dirname as dirnamePath, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 
 const here = dirnamePath(fileURLToPath(import.meta.url));
 const libDir = process.argv[2] ?? resolvePath(here, '..', '..', 'lib');
 const entry = await import(pathToFileURL(resolvePath(libDir, 'index.js')).href);
+const packageRoot = resolvePath(here, '..', '..');
+const clientSource = readFileSync(resolvePath(packageRoot, 'client.js'), 'utf8');
+const configExports = await import(pathToFileURL(resolvePath(libDir, 'config.js')).href);
+const policyExports = await import(pathToFileURL(resolvePath(libDir, 'policy.js')).href);
+const cardsExports = await import(pathToFileURL(resolvePath(libDir, 'cards.js')).href);
 
 const results = [];
 async function check(name, fn) {
@@ -323,7 +329,576 @@ await check('干净配置: 显式 teamFit.enabled=false → 只注册策略段�
   );
 });
 
+// ── ⑨ AC-08 + G2：设置页静态契约（不启动宿主、不联网、不新增依赖） ─────────────
+/** Slice a {...} literal starting at `start`, honoring quotes so JS text inside strings does not confuse depth. */
+function sliceBraces(source, start) {
+  let depth = 0;
+  let quote = null;
+  let escape = false;
+  for (let i = start; i < source.length; i++) {
+    const ch = source[i];
+    if (quote !== null) {
+      if (escape) escape = false;
+      else if (ch === '\\') escape = true;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+    if (ch === '{') depth++;
+    else if (ch === '}') { depth--; if (depth === 0) return source.slice(start, i + 1); }
+  }
+  throw new Error('unbalanced braces in client.js');
+}
+/** Slice a [...] literal starting at `start` (nested brackets and string contents tolerated). */
+function sliceBrackets(source, start) {
+  let depth = 0;
+  let quote = null;
+  let escape = false;
+  for (let i = start; i < source.length; i++) {
+    const ch = source[i];
+    if (quote !== null) {
+      if (escape) escape = false;
+      else if (ch === '\\') escape = true;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+    if (ch === '[') depth++;
+    else if (ch === ']') { depth--; if (depth === 0) return source.slice(start, i + 1); }
+  }
+  throw new Error('unbalanced brackets in client.js');
+}
+function extractLiteral(marker, kind) {
+  const at = clientSource.indexOf(marker);
+  assert(at >= 0, `client.js must define ${marker.trim()}`);
+  const rest = clientSource.slice(at + marker.length);
+  const start = kind === 'array' ? rest.indexOf('[') : rest.indexOf('{');
+  assert(start >= 0, `${marker.trim()} must be a ${kind} literal`);
+  return kind === 'array' ? sliceBrackets(rest, start) : sliceBraces(rest, start);
+}
+const UI_EFFORT_TIERS = () => new Function(`return ${extractLiteral('const UI_EFFORT_TIERS = ', 'array')}`)();
+const UI_DEFAULT_EXPERT_ROLES = () => new Function(`return ${extractLiteral('const UI_DEFAULT_EXPERT_ROLES = ', 'array')}`)();
+const UI_MODEL_TIERS = () => new Function(`return ${extractLiteral('const UI_MODEL_TIERS = ', 'array')}`)();
+const UI_CORE_MODEL_TIERS = () => new Function(`return ${extractLiteral('const UI_CORE_MODEL_TIERS = ', 'array')}`)();
+const UI_EDGE_MODEL_TIERS = () => new Function(`return ${extractLiteral('const UI_EDGE_MODEL_TIERS = ', 'array')}`)();
+const UI_MODEL_POOL_DEFAULTS = () => new Function(`return ${extractLiteral('const UI_MODEL_POOL_DEFAULTS = ', 'object')}`)();
+const UI_ROLE_DEFAULT_TIERS = () => new Function(`return ${extractLiteral('const UI_ROLE_DEFAULT_TIERS = ', 'object')}`)();
+const UI_DEFAULT_TEAM_CARDS = () => new Function(`return ${extractLiteral('const UI_DEFAULT_TEAM_CARDS = ', 'array')}`)();
+const UI_POLICY_DEFAULTS = () => new Function(
+  `return ${sliceBraces(clientSource, clientSource.indexOf('{', clientSource.indexOf('const UI_EFFORT_POLICY_DEFAULTS = ')))}`,
+)();
+// client-side composite default: lib's EFFORT_POLICY_DEFAULTS plus the separate DEFAULT_PROTECTED_TIERS.
+const expectedPolicyDefaults = () => ({
+  protectedEfforts: [...policyExports.EFFORT_POLICY_DEFAULTS.protectedEfforts],
+  protectedTiers: [...policyExports.DEFAULT_PROTECTED_TIERS],
+  protectRescueRole: policyExports.EFFORT_POLICY_DEFAULTS.protectRescueRole,
+  preferHeterogeneousReview: policyExports.EFFORT_POLICY_DEFAULTS.preferHeterogeneousReview,
+});
+
+await check('静态契约: EN/ZH 字典键集合完全对称且含 P3 全部新增键', () => {
+  const dictAt = clientSource.indexOf('const dictionaries = ');
+  assert(dictAt >= 0, 'client.js must define dictionaries');
+  const literal = sliceBraces(clientSource, clientSource.indexOf('{', dictAt));
+  const dictionaries = new Function(`return ${literal}`)();
+  assertEqual(Object.keys(dictionaries.en).sort(), Object.keys(dictionaries.zh).sort(), 'EN/ZH dictionary keys must match exactly');
+  const required = [
+    'expertRoles', 'expertRolesHelp', 'effortPolicy', 'protectedEfforts', 'protectedEffortsHelp',
+    'protectRescueRole', 'protectRescueRoleHelp', 'preferHeterogeneousReview', 'preferHeterogeneousReviewHelp',
+    'roleId', 'roleName', 'roleDescription', 'roleGroup', 'roleGroupExecutors', 'roleGroupExperts', 'roleDefaultEffort',
+    'rolePrompt', 'roleProtected', 'roleBuiltIn', 'roleCustom', 'roleBinding', 'roleNoBinding', 'roleBindingHelp',
+    'addRole', 'restoreDefaultRoles', 'restoreRolesConfirm', 'rolesEmpty',
+    'roleIdInvalid', 'roleIdReserved', 'roleIdDuplicate', 'roleNameRequired', 'roleNameTooLong',
+    'roleDescriptionTooLong', 'rolePromptTooLong', 'roleBindingPair', 'roleBindingUnavailable',
+    'protectedTag', 'effortUnsupported', 'effortLow', 'effortMedium', 'effortHigh', 'effortXhigh', 'effortMax',
+    'rolesOverview', 'protectionOverview', 'protectionNone', 'on', 'off', 'invalidRoles', 'invalidPolicy',
+    'allowProtectedLabel', 'allowProtectedHelp', 'protectedBlocked', 'retryProtected',
+    'roleNameControl', 'roleDescriptionControl', 'rolePromptControl', 'roleShapeInvalid', 'roleBuiltInInvalid',
+    'roleBindingInvalid', 'roleProtectedInvalid', 'rolesCorrupt',
+  ];
+  for (const key of required) {
+    assert(typeof dictionaries.en[key] === 'string' && dictionaries.en[key].length > 0, `EN dictionary missing ${key}`);
+    assert(typeof dictionaries.zh[key] === 'string' && dictionaries.zh[key].length > 0, `ZH dictionary missing ${key}`);
+  }
+  return `${Object.keys(dictionaries.en).length} keys symmetric`;
+});
+
+await check('静态契约: UI_EFFORT_TIERS 与 lib/config.js EFFORT_TIERS 一致', () => {
+  assertEqual(UI_EFFORT_TIERS(), [...configExports.EFFORT_TIERS], 'client tiers must mirror EFFORT_TIERS');
+  assertEqual(UI_EFFORT_TIERS(), ['low', 'medium', 'high', 'xhigh', 'max'], 'tier order is fixed');
+  const policyAt = clientSource.indexOf('const UI_EFFORT_POLICY_DEFAULTS = ');
+  assert(policyAt >= 0, 'client.js must define UI_EFFORT_POLICY_DEFAULTS');
+  const policyLiteral = sliceBraces(clientSource, clientSource.indexOf('{', policyAt));
+  const uiPolicyDefaults = new Function(`return ${policyLiteral}`)();
+  assertEqual(uiPolicyDefaults, expectedPolicyDefaults(), 'policy defaults must mirror lib/config.js plus the protectedTiers default');
+  assertEqual(uiPolicyDefaults.protectedTiers, [...policyExports.DEFAULT_PROTECTED_TIERS], 'protectedTiers must mirror lib/policy.js DEFAULT_PROTECTED_TIERS');
+});
+
+await check('静态契约: UI_DEFAULT_EXPERT_ROLES 与 DEFAULT_EXPERT_ROLES 9 项一致且无私有模型名', () => {
+  const uiRoles = UI_DEFAULT_EXPERT_ROLES();
+  assertEqual(uiRoles, JSON.parse(JSON.stringify(configExports.DEFAULT_EXPERT_ROLES)), 'built-in roles must mirror lib/config.js');
+  assertEqual(uiRoles.length, 9, 'nine built-in roles');
+  assertEqual(uiRoles.map((role) => role.id), ['planner', 'researcher', 'implementer', 'frontend', 'backend', 'integrator', 'reviewer', 'verifier', 'rescue'], 'built-in role ids');
+  for (const role of uiRoles) {
+    assertEqual(role.provider, '', `${role.id} provider must stay empty`);
+    assertEqual(role.model, '', `${role.id} model must stay empty`);
+    assertEqual(role.builtIn, true, `${role.id} builtIn flag`);
+  }
+  assert(uiRoles.filter((role) => role.protected === true).length === 1, 'exactly rescue starts protected');
+});
+
+await check('静态契约: fields 含全部字段、P3 与新 UI 组件及焦点恢复逻辑存在', () => {
+  const match = /const fields = \[([^\]]*)\]/.exec(clientSource);
+  assert(match, 'client.js must define fields');
+  const names = match[1].split(',').map((item) => item.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
+  assertEqual(names, ['modelGroups', 'modelPool', 'expertRoles', 'effortPolicy', 'watchdog', 'teamCards'], 'save patch covers all fields in order');
+  assertEqual(JSON.parse(JSON.stringify(configExports.SETUP_FIELDS)), ['modelGroups', 'economyRoutes', 'effortPolicy', 'expertRoles'], 'legacy SETUP_FIELDS stays untouched');
+  for (const needle of [
+    'function EffortPolicyFields', 'function ExpertRolesFields', 'function RoleAndEffortFields', 'function EffortTier',
+    'focusAfterRemoveRole', 'data-submodel-role-remove', 'data-submodel-role-add', 'data-submodel-role-edit',
+    'data-submodel-invalid', 'aria-disabled', 'protectedTag', 'effortUnsupported', 'protectedEfforts.includes',
+    "change('expertRoles', 'defaults')", 'restoreRolesConfirm', 'reviewOverlap', 'normalizeField', 'authorizationRows(',
+    'invalidRoles', 'invalidPolicy',
+  ]) {
+    assert(clientSource.includes(needle), `client.js must contain ${needle}`);
+  }
+  assert(/const known = catalog\.has\(keyOf\(row\)\)/.test(clientSource), 'tier support must come from catalog.has(keyOf(row))');
+  assert(/const efforts = entry\?\.efforts \?\? \[\]/.test(clientSource), 'tier labels come from the catalog effort names');
+  return `${names.length} fields wired`;
+});
+
+await check('静态契约: client.js 零额外运行时依赖，package.json 未新增依赖', () => {
+  const requires = [...clientSource.matchAll(/require\(([^)]*)\)/g)].map((item) => item[1].trim().replace(/^['"]|['"]$/g, ''));
+  assertEqual([...new Set(requires)], ['react'], 'client.js may only require react');
+  const pkg = JSON.parse(readFileSync(resolvePath(packageRoot, 'package.json'), 'utf8'));
+  assertEqual(Object.keys(pkg.dependencies ?? {}), [], 'no runtime dependencies allowed');
+  assertEqual(Object.keys(pkg.peerDependencies ?? {}), ['@deepseek-ai/schemastery'], 'peer dependencies unchanged');
+  assertEqual(Object.keys(pkg.devDependencies ?? {}), ['@deepseek-ai/schemastery'], 'dev dependencies unchanged');
+  const localeEn = JSON.parse(readFileSync(resolvePath(packageRoot, 'locale', 'en.json'), 'utf8'));
+  assertEqual(Object.keys(localeEn).sort(), ['meta'], 'locale stays metadata-only');
+});
+
+await check('静态契约: 统一 5 档模型池/受保护档位/角色默认档位/队形卡片与 lib 镜像一致', () => {
+  assertEqual(UI_MODEL_TIERS(), [...policyExports.MODEL_TIERS], 'UI_MODEL_TIERS must mirror lib/policy.js MODEL_TIERS');
+  assertEqual(UI_MODEL_TIERS(), ['fast', 'work', 'check', 'think', 'rescue'], 'model tier order is fixed');
+  assertEqual(UI_CORE_MODEL_TIERS(), ['work', 'check', 'think'], 'core tiers are work/check/think');
+  assertEqual(UI_EDGE_MODEL_TIERS(), ['fast', 'rescue'], 'edge tiers are fast/rescue');
+  assertEqual(UI_MODEL_POOL_DEFAULTS(), JSON.parse(JSON.stringify(policyExports.MODEL_POOL_DEFAULTS)), 'pool defaults mirror lib/policy.js');
+  assertEqual(UI_ROLE_DEFAULT_TIERS(), JSON.parse(JSON.stringify(policyExports.ROLE_DEFAULT_TIERS)), 'role default tiers mirror lib/policy.js');
+  assertEqual(UI_POLICY_DEFAULTS().protectedTiers, [...policyExports.DEFAULT_PROTECTED_TIERS], 'UI protectedTiers mirrors DEFAULT_PROTECTED_TIERS');
+  assertEqual(UI_DEFAULT_TEAM_CARDS(), JSON.parse(JSON.stringify(cardsExports.DEFAULT_TEAM_CARDS)), 'default team cards mirror lib/cards.js');
+  assertEqual(UI_DEFAULT_TEAM_CARDS().length, 4, 'four default team cards');
+  assertEqual([...cardsExports.CARD_MODES], ['serial', 'partial_parallel', 'parallel'], 'card modes mirror lib/cards.js');
+  return 'tiers, pool defaults, role tiers and cards aligned';
+});
+
+await check('静态契约: 新增 EN/ZH 字典键对称、非空且不含私有模型名', () => {
+  const dictAt = clientSource.indexOf('const dictionaries = ');
+  assert(dictAt >= 0, 'client.js must define dictionaries');
+  const dictionaries = new Function(`return ${sliceBraces(clientSource, clientSource.indexOf('{', dictAt))}`)();
+  assertEqual(Object.keys(dictionaries.en).sort(), Object.keys(dictionaries.zh).sort(), 'EN/ZH dictionary keys must match exactly');
+  const required = [
+    'tierFast', 'tierWork', 'tierCheck', 'tierThink', 'tierRescue',
+    'tierFastHelp', 'tierWorkHelp', 'tierCheckHelp', 'tierThinkHelp', 'tierRescueHelp',
+    'modelPool', 'modelPoolHelp', 'coreTiers', 'edgeTiers', 'modelPoolLegacy', 'legacyPoolNotice',
+    'switchToModelPool', 'poolOverview', 'poolLegacyOverview', 'poolEdgeCount', 'poolEmpty', 'modelPoolCorrupt',
+    'poolDefaultTier', 'poolProvider', 'poolModel', 'poolTier', 'poolPreferred', 'poolProtected',
+    'poolCostWeight', 'poolNote', 'poolNotePlaceholder', 'poolAdd', 'poolChoose', 'poolRowCount', 'poolEdgeToggle',
+    'poolInvalid', 'poolRowInvalid', 'poolProviderInvalid', 'poolModelInvalid', 'poolTierInvalid',
+    'poolDuplicate', 'poolCostInvalid', 'poolNoteInvalid', 'poolEffortInvalid',
+    'roleDefaultTier', 'roleTierInherit', 'roleTierInvalid', 'roleDefaultTierHelp',
+    'teamCards', 'teamCardsHelp', 'teamCardsCorrupt', 'teamCardsDefaults', 'teamCardsCustom', 'teamCardsBuiltIn',
+    'cardMode', 'cardModeSerial', 'cardModePartialParallel', 'cardModeParallel', 'cardSlots', 'cardSlotCount',
+    'cardSlotRange', 'cardSlotWhenAlways', 'cardSlotWhenBlocked', 'cardReadOnly', 'cardBlockedBy', 'cardTier',
+    'cardNoSlots', 'cardWriteScopes', 'cardWriteScopeConflict', 'cardWriteScopeNone', 'cardWriteScopeHint',
+    'zeroActivationPreview', 'zeroActivationPreviewHelp',
+    'protectedModelTiers', 'protectedModelTiersHelp', 'protectedModelTiersOverview', 'protectedEffortsOverview',
+    'tierVsEffort', 'invalidCards', 'invalidPool',
+  ];
+  for (const key of required) {
+    assert(typeof dictionaries.en[key] === 'string' && dictionaries.en[key].length > 0, `EN dictionary missing ${key}`);
+    assert(typeof dictionaries.zh[key] === 'string' && dictionaries.zh[key].length > 0, `ZH dictionary missing ${key}`);
+  }
+  const text = [...Object.values(dictionaries.en), ...Object.values(dictionaries.zh)].join('\n').toLowerCase();
+  for (const leaked of ['deepseek', 'claude', 'gpt-', 'gemini', 'openai', 'anthropic', 'fixture-']) {
+    assert(!text.includes(leaked), `dictionaries must not contain a private model name: ${leaked}`);
+  }
+  return `${required.length} new keys symmetric, no private names`;
+});
+
+await check('静态契约: 四区 UI 标记、受保护档位与「模型档位 ≠ 思考强度」文案存在，且不宣称一键批派发', () => {
+  const needles = [
+    'function UnifiedPoolFields', 'function TeamCardsFields', 'function RoleAndEffortFields',
+    'data-submodel-pool', 'data-submodel-pool-switch', 'data-submodel-pool-tier-group',
+    'data-submodel-pool-up', 'data-submodel-pool-down', 'data-submodel-pool-remove',
+    'data-submodel-pool-add', 'data-submodel-pool-toggle', 'aria-expanded', 'aria-disabled',
+    'data-submodel-pool-corrupt', 'data-submodel-pool-errors',
+    'data-submodel-protected-tiers', 'data-submodel-protected-tier', 'data-submodel-tier-vs-effort',
+    'data-submodel-team-cards', 'data-submodel-team-card', 'data-submodel-card-mode',
+    'data-submodel-card-slot', 'data-submodel-card-conflicts', 'data-submodel-zero-activation',
+    'detectWriteScopeConflicts', 'UI_CORE_MODEL_TIERS', 'UI_EDGE_MODEL_TIERS',
+    'protectedTiers', 'defaultTier', 'teamCards', 'modelPool', 'invalidPool', 'invalidCards',
+  ];
+  for (const needle of needles) assert(clientSource.includes(needle), `client.js must contain ${needle}`);
+  const dictAt = clientSource.indexOf('const dictionaries = ');
+  const dictionaries = new Function(`return ${sliceBraces(clientSource, clientSource.indexOf('{', dictAt))}`)();
+  assert(dictionaries.en.tierVsEffort.includes('independent dimensions'), 'EN copy must distinguish model tier from reasoning effort');
+  assert(dictionaries.zh.tierVsEffort.includes('独立维度'), 'ZH copy must distinguish model tier from reasoning effort');
+  assert(dictionaries.en.protectedModelTiers.includes('model tiers'), 'EN protected model tier title must be distinct');
+  assert(dictionaries.zh.protectedModelTiers.includes('模型档位'), 'ZH protected model tier title must be distinct');
+  assert(dictionaries.en.zeroActivationPreview.toLowerCase().includes('confirmation'), 'zero-activation preview must name explicit confirmation');
+  assert(dictionaries.zh.zeroActivationPreview.includes('弹窗') && dictionaries.zh.zeroActivationPreview.includes('确认'), 'ZH zero-activation preview must name the confirmation dialog');
+  for (const claim of ['一键批派发', '一键派发', 'batchDispatch', 'dispatchAll']) {
+    assert(!clientSource.includes(claim), `UI must not claim automated batch dispatch: ${claim}`);
+  }
+  return 'four-zone markers and no-batch-dispatch copy verified';
+});
+
+// ── ⑩ 行为级契约：直接执行 client.js 中打标出的纯逻辑块（不渲染 React、不启动宿主） ──
+const ROLE_ID_PATTERN = (() => {
+  const match = /const UI_ROLE_ID_PATTERN = (\/.*\/);/.exec(clientSource);
+  assert(match, 'client.js must define UI_ROLE_ID_PATTERN');
+  return new Function(`return ${match[1]}`)();
+})();
+function logicBlock(tag) {
+  const open = `// <${tag}>`;
+  const close = `// </${tag}>`;
+  const start = clientSource.indexOf(open);
+  const end = clientSource.indexOf(close);
+  assert(start >= 0 && end > start, `client.js must expose ${open} … ${close}`);
+  return clientSource.slice(start + open.length, end);
+}
+function loadClientLogic() {
+  const body = `${logicBlock('submodel-logic')}\n${logicBlock('submodel-roles-logic')}
+return { hasPair, keyOf, pair, labelOf, isReady, normalizePolicy, readSavedEffortPolicy, readSavedExpertRoles,
+  roleTable, rolesOf, rolesCorrupt, normalizeField, roleIdent, roleErrors, effortEntry, tierOptions,
+  extraEffortOption, writeScopesOverlap, detectWriteScopeConflicts, poolState, normalizePool, legacyPoolRows,
+  roleTierOf, teamCardsOf, grantModels, makeGrantGuard };`;
+  const element = (tag, props, ...children) => ({ tag, props: props ?? null, children });
+  return new Function('UI_EFFORT_TIERS', 'UI_MODEL_TIERS', 'UI_CORE_MODEL_TIERS', 'UI_EDGE_MODEL_TIERS',
+    'UI_MODEL_POOL_DEFAULTS', 'UI_ROLE_DEFAULT_TIERS', 'UI_DEFAULT_TEAM_CARDS', 'UI_ROLE_ID_PATTERN',
+    'UI_EFFORT_POLICY_DEFAULTS', 'UI_DEFAULT_EXPERT_ROLES', 'element', body)(
+    UI_EFFORT_TIERS(), UI_MODEL_TIERS(), UI_CORE_MODEL_TIERS(), UI_EDGE_MODEL_TIERS(),
+    UI_MODEL_POOL_DEFAULTS(), UI_ROLE_DEFAULT_TIERS(), UI_DEFAULT_TEAM_CARDS(), ROLE_ID_PATTERN,
+    UI_POLICY_DEFAULTS(), UI_DEFAULT_EXPERT_ROLES(), element,
+  );
+}
+const optionText = (option) => option.children.join('');
+const okAuth = (value = {}, revision = 1) => ({ status: 'ready', value, revision, writable: true });
+
+await check('行为契约: 损坏的 expertRoles 不静默展开为默认角色，也不触发空引用', () => {
+  const logic = loadClientLogic();
+  for (const corrupt of [null, 'explicit-table', 7, [], { roles: null }, { roles: 'none' }, { roles: [null] }, { roles: {} }]) {
+    // `{ roles: [null] }` is a readable table with a corrupt entry: keep the entry, never replace it with nine defaults.
+    if (corrupt && typeof corrupt === 'object' && Array.isArray(corrupt.roles)) {
+      assertEqual(logic.rolesCorrupt(corrupt), false, `array table stays readable: ${JSON.stringify(corrupt)}`);
+      continue;
+    }
+    assertEqual(logic.rolesCorrupt(corrupt), true, `corrupt value flagged: ${JSON.stringify(corrupt)}`);
+    assertEqual(logic.rolesOf(corrupt), [], `corrupt value must not expand to defaults: ${JSON.stringify(corrupt)}`);
+  }
+  assertEqual(logic.rolesCorrupt(undefined), false, 'undefined follows defaults');
+  assertEqual(logic.rolesOf(undefined).length, 9, 'undefined expands the nine built-ins');
+  assertEqual(logic.rolesOf('defaults').length, 9, "'defaults' sentinel expands the nine built-ins");
+  assertEqual(logic.rolesCorrupt('defaults'), false, "'defaults' sentinel is readable");
+  assertEqual(logic.readSavedExpertRoles('defaults'), 'defaults', 'sentinel is preserved, never converted to an array');
+  assertEqual(logic.rolesOf({ roles: [] }), [], 'a legal empty array stays empty');
+  assertEqual(logic.rolesCorrupt({ roles: [] }), false, 'a legal empty array is not corruption');
+  const shape = logic.roleErrors(null, 0, [null], new Set());
+  assertEqual(shape.id, 'roleShapeInvalid', 'null entry is reported, not dereferenced');
+  assert(
+    /const rolesBad\s*=\s*rolesCorrupt\(settings\.expertRoles\)\s*\|\|\s*roles\.some\(/u.test(clientSource),
+    'save() must block saving when expertRoles is corrupt (rolesCorrupt), matching Overview and policyBad',
+  );
+  assert(
+    clientSource.includes("'data-submodel-invalid': corrupt ? '' : undefined, tabIndex: corrupt ? -1 : undefined"),
+    'rolesCorrupt hint must expose a focusable invalid anchor for save() error focusing',
+  );
+});
+
+await check('行为契约: 角色校验对齐服务端（控制字符/成对绑定/严格布尔/重复 id）', () => {
+  const logic = loadClientLogic();
+  const configured = new Set([logic.keyOf({ provider: 'acme', model: 'm-1' })]);
+  const validRole = {
+    id: 'custom-1', name: 'Custom', description: 'line1\nline2', defaultGroup: 'experts',
+    provider: 'acme', model: 'm-1', defaultEffort: 'high', promptTemplate: 'line\n\ttab',
+    protected: false, builtIn: false,
+  };
+  assertEqual(logic.roleErrors(validRole, 0, [validRole], configured), {}, 'a valid custom role passes every rule');
+  const builtInRescue = UI_DEFAULT_EXPERT_ROLES().find((role) => role.id === 'rescue');
+  assertEqual(logic.roleErrors(builtInRescue, 0, [builtInRescue], configured), {}, 'built-in rescue role is valid');
+  const withField = (patch) => ({ ...validRole, ...patch });
+  assertEqual(logic.roleErrors(withField({ name: 'bad\u0007name' }), 0, [validRole], configured).name, 'roleNameControl', 'control char in name');
+  assertEqual(logic.roleErrors(withField({ description: 'bad\u0007' }), 0, [validRole], configured).description, 'roleDescriptionControl', 'control char in description');
+  assertEqual(logic.roleErrors(withField({ promptTemplate: 'bad\u0007' }), 0, [validRole], configured).prompt, 'rolePromptControl', 'control char in prompt');
+  assertEqual(logic.roleErrors(withField({ promptTemplate: 'ok\n\t' }), 0, [validRole], configured), {}, 'newline and tab are allowed in prompt');
+  assertEqual(logic.roleErrors(withField({ description: 'ok\n' }), 0, [validRole], configured), {}, 'newline is allowed in description');
+  assertEqual(logic.roleErrors(withField({ provider: 'acme', model: '' }), 0, [validRole], configured).binding, 'roleBindingPair', 'provider/model must be paired');
+  assertEqual(logic.roleErrors(withField({ provider: 'bad\u0007provider' }), 0, [validRole], configured).binding, 'roleBindingInvalid', 'identifiers reject control characters');
+  assertEqual(logic.roleIdent.test('bad provider'), true, 'identifier pattern mirrors lib ROLE_IDENT (leading/trailing guarantees, not interior spaces)');
+  assertEqual(logic.roleErrors(withField({ provider: 'other', model: 'm-1' }), 0, [validRole], configured).binding, 'roleBindingUnavailable', 'unconfigured pair is unavailable');
+  assertEqual(logic.roleErrors(withField({ builtIn: 'yes' }), 0, [validRole], configured).builtIn, 'roleBuiltInInvalid', 'builtIn must be a strict boolean');
+  assertEqual(logic.roleErrors(withField({ builtIn: true }), 0, [validRole], configured).id, 'roleBuiltInMismatch', 'builtIn true only for built-in ids');
+  assertEqual(logic.roleErrors(withField({ protected: 'true' }), 0, [validRole], configured).protected, 'roleProtectedInvalid', 'protected must be a strict boolean');
+  assertEqual(logic.roleErrors(withField({ defaultEffort: 'ultra' }), 0, [validRole], configured).effort, 'roleEffortInvalid', 'only five tiers are valid efforts');
+  assertEqual(logic.roleErrors(withField({ defaultGroup: 'other' }), 0, [validRole], configured).group, 'roleGroupInvalid', 'group must be executors or experts');
+  assertEqual(logic.roleErrors(withField({ id: 'Bad Id' }), 0, [validRole], configured).id, 'roleIdInvalid', 'id pattern enforced');
+  const duplicate = logic.roleErrors(validRole, 1, [validRole, validRole], configured);
+  assertEqual(duplicate.id, 'roleIdDuplicate', 'duplicate ids are rejected');
+  const reserved = logic.roleErrors(withField({ id: 'rescue' }), 0, [validRole], configured);
+  assertEqual(reserved.id, 'roleIdReserved', 'built-in ids are reserved for custom roles');
+});
+
+await check('行为契约: 目录标注只在已知模型上判定，五档外的合法目录档位不误标不可用', () => {
+  const logic = loadClientLogic();
+  const t = (key) => key;
+  const catalogEfforts = [
+    { id: 'low', name: 'Low', description: '', default: false },
+    { id: 'high', name: 'High effort', description: '', default: false },
+    { id: 'extreme', name: 'Extreme effort', description: '', default: false },
+  ];
+  const policy = { protectedEfforts: ['high'], protectRescueRole: true, preferHeterogeneousReview: true };
+  const options = logic.tierOptions(policy, true, catalogEfforts, '', t);
+  const byValue = Object.fromEntries(options.map((option) => [option.props.value, option]));
+  assertEqual(options.map((option) => option.props.value), ['low', 'medium', 'high', 'xhigh', 'max'], 'all five tiers stay listed');
+  assertEqual(byValue.low.props.disabled, false, 'listed tier is enabled');
+  assertEqual(optionText(byValue.low), 'Low', 'listed tier uses its catalog name');
+  assertEqual(byValue.medium.props.disabled, true, 'unlisted tier is flagged');
+  assert(optionText(byValue.medium).includes('effortUnsupported'), 'unlisted tier shows the unsupported note');
+  assertEqual(optionText(byValue.high), 'High effort · protectedTag', 'protected tier keeps its marker');
+  const unknown = logic.tierOptions(policy, false, [], '', t);
+  assert(unknown.every((option) => option.props.disabled === false), 'unknown model never marks tiers unavailable');
+  // Unlisted saved tier stays selectable and labelled as previous; it is only disabled when another value is shown.
+  const savedUnlisted = logic.tierOptions(policy, true, catalogEfforts, 'medium', t).find((option) => option.props.value === 'medium');
+  assertEqual(savedUnlisted.props.disabled, false, 'saved unlisted tier stays selectable');
+  assert(optionText(savedUnlisted).includes('previousEffort'), 'saved unlisted tier is labelled as previous');
+  // A catalog-listed effort outside the five policy tiers remains available, not mislabelled unavailable.
+  const listedExtra = logic.extraEffortOption('extreme', true, catalogEfforts, t);
+  assertEqual(listedExtra.props.value, 'extreme', 'listed extra tier is offered');
+  assertEqual(listedExtra.props.disabled, false, 'listed extra tier is enabled');
+  assertEqual(optionText(listedExtra), 'Extreme effort', 'listed extra tier uses its catalog name');
+  const unknownExtra = logic.extraEffortOption('extreme', false, [], t);
+  assertEqual(unknownExtra.props.disabled, false, 'unknown model keeps saved extra tier selectable');
+  const missingExtra = logic.extraEffortOption('vanished', true, catalogEfforts, t);
+  assertEqual(missingExtra.props.disabled, true, 'known model without the extra tier disables it');
+  assertEqual(logic.extraEffortOption('high', true, catalogEfforts, t), null, 'five-tier values need no extra option');
+  assertEqual(logic.extraEffortOption('', true, catalogEfforts, t), null, 'empty effort needs no extra option');
+});
+
+await check('行为契约: 空模型集合授权不失败；非空授权写入 allowlist 并开启模型选择', async () => {
+  const logic = loadClientLogic();
+  let calls = 0;
+  const mutate = async () => { calls += 1; return true; };
+  const empty = await logic.grantModels([], { readAuthorization: () => okAuth(), mutate });
+  assertEqual(empty, true, 'empty model set counts as granted');
+  assertEqual(calls, 0, 'empty model set needs no write');
+  const malformed = await logic.grantModels([null, { provider: 'acme' }, { model: 'm' }], { readAuthorization: () => okAuth(), mutate });
+  assertEqual(malformed, true, 'rows without a complete pair are ignored, not reported as failure');
+  assertEqual(calls, 0, 'no write for incomplete rows');
+
+  const written = [];
+  const first = await logic.grantModels([{ provider: 'acme', model: 'm-1' }], {
+    readAuthorization: () => okAuth({ enabled: false, allowedModels: [] }, 4),
+    mutate: async (operations, revision) => { written.push({ operations, revision }); return true; },
+  });
+  assertEqual(first, true, 'grant succeeds');
+  assertEqual(written[0].revision, 4, 'write uses the snapshot revision');
+  assertEqual(written[0].operations, [
+    { op: 'set', path: ['allowedModels'], value: [{ provider: 'acme', model: 'm-1' }] },
+    { op: 'set', path: ['enabled'], value: true },
+  ], 'allowlist and model selection are enabled in the same write');
+
+  let redundant = 0;
+  const already = await logic.grantModels([{ provider: 'acme', model: 'm-1' }], {
+    readAuthorization: () => okAuth({ enabled: true, allowedModels: [{ provider: 'acme', model: 'm-1' }] }),
+    mutate: async () => { redundant += 1; return true; },
+  });
+  assertEqual(already, true, 'already authorized set succeeds');
+  assertEqual(redundant, 0, 'no write needed when already allowed and enabled');
+
+  let refused = 0;
+  const denial = await logic.grantModels([{ provider: 'acme', model: 'm-1' }], {
+    readAuthorization: () => okAuth(),
+    mutate: async () => { refused += 1; return false; },
+  });
+  assertEqual(denial, false, 'a refused write is reported as failure');
+  assertEqual(refused, 2, 'a refused write is retried once');
+
+  let retried = 0;
+  const recovered = await logic.grantModels([{ provider: 'acme', model: 'm-1' }], {
+    readAuthorization: () => okAuth(),
+    mutate: async () => { retried += 1; if (retried === 1) throw new Error('stale revision'); return true; },
+  });
+  assertEqual(recovered, true, 'a stale revision is retried once');
+  const readOnly = await logic.grantModels([{ provider: 'acme', model: 'm-1' }], {
+    readAuthorization: () => ({ ...okAuth(), writable: false }), mutate,
+  });
+  assertEqual(readOnly, false, 'a read-only settings store cannot authorize');
+  const noWriter = await logic.grantModels([{ provider: 'acme', model: 'm-1' }], { readAuthorization: () => okAuth() });
+  assertEqual(noWriter, false, 'missing writer fails only for a non-empty set');
+});
+
+await check('行为契约: 异步授权代际护栏阻止旧结果覆盖新反馈', () => {
+  const logic = loadClientLogic();
+  const guard = logic.makeGrantGuard();
+  const first = guard.next();
+  assert(guard.isCurrent(first), 'latest ticket is current');
+  const second = guard.next();
+  assertEqual(guard.isCurrent(first), false, 'an older ticket is stale after a newer request');
+  assert(guard.isCurrent(second), 'newest ticket stays current');
+  guard.invalidate();
+  assertEqual(guard.isCurrent(second), false, 'user action invalidates every in-flight ticket');
+  const third = guard.next();
+  assert(guard.isCurrent(third), 'a new request after invalidation is current');
+});
+
+await check('行为契约: effortPolicy 仅 undefined 补默认，类型错误显式无效', () => {
+  const logic = loadClientLogic();
+  assertEqual(logic.normalizePolicy(undefined), expectedPolicyDefaults(), 'undefined uses schema defaults plus protectedTiers');
+  assertEqual(logic.normalizePolicy({}), expectedPolicyDefaults(), 'missing keys fall back to defaults');
+  assertEqual(logic.normalizePolicy({ protectRescueRole: 'true' }), undefined, 'boolean must be strict');
+  assertEqual(logic.normalizePolicy({ protectedEfforts: ['low', 'low'] }), undefined, 'duplicate tiers are invalid');
+  assertEqual(logic.normalizePolicy({ protectedEfforts: ['bogus'] }), undefined, 'unknown tiers are invalid');
+  assertEqual(logic.normalizePolicy({ protectedEfforts: 'low' }), undefined, 'tier list must be an array');
+  assertEqual(logic.normalizePolicy({ protectedTiers: ['fast', 'fast'] }), undefined, 'duplicate protected model tiers are invalid');
+  assertEqual(logic.normalizePolicy({ protectedTiers: ['bogus'] }), undefined, 'unknown protected model tiers are invalid');
+  assertEqual(logic.normalizePolicy({ protectedTiers: 'fast' }), undefined, 'protected model tiers must be an array');
+  assertEqual(logic.normalizePolicy({ protectedTiers: [] }).protectedTiers, [], 'an explicit empty protected tier list is preserved');
+  assertEqual(logic.normalizePolicy(null), undefined, 'null policy is invalid, not defaulted');
+  assertEqual(logic.normalizePolicy({ protectedEfforts: ['low'], protectRescueRole: false, preferHeterogeneousReview: false }), {
+    protectedEfforts: ['low'], protectedTiers: [...policyExports.DEFAULT_PROTECTED_TIERS], protectRescueRole: false, preferHeterogeneousReview: false,
+  }, 'valid explicit policy is preserved');
+  assertEqual(logic.readSavedEffortPolicy(null), expectedPolicyDefaults(), 'display fallback only for rendering');
+});
+
+await check('行为契约: 写域重叠检测不误报前缀兄弟目录，父子路径与相等路径报冲突', () => {
+  const logic = loadClientLogic();
+  assertEqual(logic.writeScopesOverlap('src/a', 'src/ab'), false, 'src/a vs src/ab must not be reported as overlap');
+  assertEqual(logic.writeScopesOverlap('src/a', 'src/a/sub'), true, 'ancestor vs descendant overlaps');
+  assertEqual(logic.writeScopesOverlap('src/a/sub', 'src/a'), true, 'descendant vs ancestor overlaps');
+  assertEqual(logic.writeScopesOverlap('src/a', 'src/a'), true, 'equal paths overlap');
+  assertEqual(logic.writeScopesOverlap('$module', '$module'), false, 'placeholder scope params are not filesystem paths');
+  const siblings = logic.detectWriteScopeConflicts([
+    { slotId: 'a', writeScopes: ['src/a'], blockedBy: [] },
+    { slotId: 'b', writeScopes: ['src/ab'], blockedBy: [] },
+  ]);
+  assertEqual(siblings.length, 0, 'src/a and src/ab concurrent slots do not conflict');
+  const parentChild = logic.detectWriteScopeConflicts([
+    { slotId: 'a', writeScopes: ['src/a'], blockedBy: [] },
+    { slotId: 'b', writeScopes: ['src/a/sub'], blockedBy: [] },
+  ]);
+  assertEqual(parentChild.length, 1, 'src/a and src/a/sub concurrent slots conflict');
+  assertEqual([parentChild[0].slotA, parentChild[0].slotB], ['a', 'b'], 'conflict names both slots');
+});
+
+await check('行为契约: 统一模型池重复 routeKey/非法档位/非有限权重 fail-closed，队形卡片损坏不静默套默认', () => {
+  const logic = loadClientLogic();
+  assertEqual(logic.poolState(undefined).mode, 'legacy', 'undefined stays legacy');
+  assertEqual(logic.poolState('legacy').mode, 'legacy', "'legacy' stays legacy");
+  const base = { defaultTier: 'work', paidBeforeFallback: false, rows: [{ provider: 'acme', model: 'm-1', tier: 'work' }] };
+  const ok = logic.poolState(base);
+  assertEqual([ok.mode, ok.valid], ['pool', true], 'a well-formed pool is valid');
+  const duplicate = logic.poolState({
+    ...base,
+    rows: [
+      { provider: 'acme', model: 'm-1', tier: 'work' },
+      { provider: 'acme', model: 'm-1', tier: 'think' },
+    ],
+  });
+  assertEqual(duplicate.valid, false, 'same routeKey across tiers is invalid');
+  assertEqual(duplicate.errors[0].route, 'poolDuplicate', 'duplicate routeKey is reported on the row');
+  const badTier = logic.poolState({ ...base, rows: [{ provider: 'acme', model: 'm-1', tier: 'turbo' }] });
+  assertEqual(badTier.valid, false, 'unknown tier is invalid');
+  assertEqual(badTier.errors[0].tier, 'poolTierInvalid', 'unknown tier is reported');
+  const nanCost = logic.poolState({ ...base, rows: [{ provider: 'acme', model: 'm-1', tier: 'work', costWeight: 'NaN' }] });
+  assertEqual(nanCost.valid, false, 'non-finite costWeight is invalid');
+  assertEqual(nanCost.errors[0].costWeight, 'poolCostInvalid', 'non-finite costWeight is reported');
+  const infiniteCost = logic.poolState({ ...base, rows: [{ provider: 'acme', model: 'm-1', tier: 'work', costWeight: Infinity }] });
+  assertEqual(infiniteCost.valid, false, 'infinite costWeight is invalid');
+  assertEqual(logic.poolState({ defaultTier: 'bogus', rows: [] }).mode, 'corrupt', 'invalid defaultTier is corrupt');
+  assertEqual(logic.poolState({ defaultTier: 'work', rows: 'nope' }).mode, 'corrupt', 'non-array rows are corrupt');
+  assertEqual(logic.teamCardsOf(undefined).corrupt, false, 'undefined teamCards uses defaults');
+  assertEqual(logic.teamCardsOf(undefined).cards.length, 4, 'defaults expose four cards');
+  assertEqual(logic.teamCardsOf('defaults').corrupt, false, "'defaults' stays defaults");
+  const customEmpty = logic.teamCardsOf({ cards: [] });
+  assertEqual([customEmpty.corrupt, customEmpty.custom, customEmpty.cards.length], [false, true, 0], 'an explicit empty card list stays empty');
+  assertEqual(logic.teamCardsOf(null).corrupt, true, 'null teamCards is corrupt, not defaults');
+  assertEqual(logic.teamCardsOf({ cards: 'x' }).corrupt, true, 'non-array cards is corrupt');
+  assertEqual(logic.teamCardsOf(logic.teamCardsOf(undefined).cards).corrupt, true, 'a bare card array is not the config shape');
+});
+
+await check('行为契约: client.js 注册左侧栏入口并复用 Editor，同时保留插件设置页入口', () => {
+  const registered = [];
+  const injectedSlots = [];
+  let loadedModule;
+  const fakeReact = {
+    createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
+    useEffect: () => {},
+    useId: () => 'id',
+    useRef: (v) => ({ current: v }),
+    useState: (v) => [typeof v === 'function' ? v() : v, () => {}],
+    useSyncExternalStore: (_sub, get) => get(),
+  };
+  const fakeLoader = { load: (mod) => { loadedModule = mod; } };
+  const fn = new Function('window', clientSource);
+  fn({ __ModuleLoader__: fakeLoader });
+  assert(loadedModule && typeof loadedModule.factory === 'function', 'client.js must register a factory module');
+  const plugin = loadedModule.factory((name) => {
+    assertEqual(name, 'react', 'client.js may only require react');
+    return fakeReact;
+  });
+  assertEqual(plugin.inject, ['slots', 'locale'], 'inject contract stays unchanged');
+  const ctx = {
+    effect: (setup) => setup(),
+    inject: () => {},
+    locale: { register: () => () => {}, t: (key) => (key === 'submodel.settings.title' ? '派活设置' : key) },
+    slots: {
+      inject: (name, cb) => { injectedSlots.push(name); return cb(); },
+      register: (meta, component) => { registered.push({ meta, component }); return () => {}; },
+    },
+  };
+  plugin.apply(ctx);
+  assertEqual(injectedSlots, ['plugins.bundle.config', 'sidebar.panellist', 'main'], 'all three slots are injected');
+  const bundleReg = registered.find((r) => r.meta.name === 'plugins.bundle.config');
+  const sidebarReg = registered.find((r) => r.meta.name === 'sidebar.panellist');
+  const mainReg = registered.find((r) => r.meta.name === 'main');
+  assert(bundleReg && sidebarReg && mainReg, 'bundle, sidebar, and main registrations must all exist');
+  assertEqual(sidebarReg.meta.id, 'submodel-settings', 'sidebar id matches main key');
+  assertEqual(mainReg.meta.key, 'submodel-settings', 'main key matches sidebar id');
+  assertEqual(sidebarReg.meta.label(), '派活设置', 'sidebar label resolves via locale');
+  const icon = sidebarReg.component({ size: 18 });
+  assertEqual([icon.type, icon.props.width, icon.props.height], ['svg', 18, 18], 'sidebar icon renders svg at requested size');
+  const mainView = mainReg.component({ t: (key) => key });
+  assertEqual(mainView.props['data-submodel-main-page'], '', 'main panel renders without view=page gate');
+  const bundleHidden = bundleReg.component({ t: (key) => key, view: 'card' });
+  assertEqual(bundleHidden, null, 'bundle panel still hides non-page views');
+});
+
 // ── 输出 ─────────────────────────────────────────────────────────────────────
+await check('行为契约: 统一模型池支持同档指针拖拽重排且不干扰其他档位', () => {
+  for (const snippet of ['draggable: true', 'onDragStart:', 'onDragOver:', 'onDragLeave:', 'onDrop:', 'onDragEnd:', 'data-submodel-dragging', 'data-submodel-drag-over', 'const reorderRow =']) {
+    assert(clientSource.includes(snippet), `UnifiedPoolFields must include ${snippet}`);
+  }
+  const start = clientSource.indexOf('const reorderRow = (key, fromTierIndex, toTierIndex) =>');
+  assert(start >= 0, 'reorderRow definition missing');
+  const body = sliceBraces(clientSource, clientSource.indexOf('{', start));
+  let updated = null;
+  const rows = [
+    { provider: 'p', model: 'w1', tier: 'work' },
+    { provider: 'p', model: 't1', tier: 'think' },
+    { provider: 'p', model: 'w2', tier: 'work' },
+    { provider: 'p', model: 'w3', tier: 'work' },
+  ];
+  const entriesOf = key => rows.map((row, index) => ({ row, index })).filter(entry => entry.row.tier === key);
+  const reorderRow = new Function('entriesOf', 'rows', 'updateRows', `return (key, fromTierIndex, toTierIndex) => ${body}`)(entriesOf, rows, next => { updated = next; });
+  reorderRow('work', 2, 0);
+  assertEqual(updated.map(row => row.model), ['w3', 't1', 'w1', 'w2'], 'drag within work tier reorders only work slots while leaving think in place');
+  updated = null;
+  reorderRow('work', 1, 1);
+  assertEqual(updated, null, 'no-op drop onto self does not emit an update');
+  reorderRow('work', -1, 0);
+  assertEqual(updated, null, 'out-of-bounds drag payload is ignored');
+});
+
 const failed = results.filter((row) => !row.ok);
 process.stdout.write(`${JSON.stringify({ total: results.length, failed: failed.length, results }, null, 2)}\n`);
 process.exit(failed.length === 0 ? 0 : 1);

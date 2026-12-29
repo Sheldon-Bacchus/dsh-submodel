@@ -149,6 +149,24 @@ class PackageShapeTests(unittest.TestCase):
             if import_pattern.match(line):
                 self.fail(f"policy.js must stay dependency-free, found: {line.strip()}")
 
+    def test_unified_modules_exist_and_are_pure(self) -> None:
+        """新增统一模型池纯模块必须存在且保持零 runtime import（不放宽原门禁）。"""
+        import_pattern = re.compile(r"^\s*(import\s|import\(|export\s+.*\s+from\s+['\"])")
+        for filename in ("cards.js", "profile-adapter.js", "capacity-ledger.js", "strike-tracker.js"):
+            path = PLUGIN_LIB / filename
+            with self.subTest(file=filename):
+                self.assertTrue(path.is_file(), msg=f"missing {filename}")
+                source = path.read_text(encoding="utf-8")
+                for line in source.splitlines():
+                    if import_pattern.match(line):
+                        self.fail(f"{filename} must stay dependency-free, found: {line.strip()}")
+
+    def test_runtime_mechanism_modules_exist(self) -> None:
+        """真机制运行时适配器模块必须存在。"""
+        for filename in ("quota-board.js", "approval.js"):
+            with self.subTest(file=filename):
+                self.assertTrue((PLUGIN_LIB / filename).is_file(), msg=f"missing {filename}")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

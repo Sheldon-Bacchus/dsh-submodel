@@ -1,8 +1,10 @@
-# dsh-submodel
+# Swarm System
 
-**Multi-model routing for DeepSeek Harness (DSH): give your subscriptions a backup and put each model's strengths to work.**
+**Subagent routing for DeepSeek Harness (DSH). Set different models for checkable work, expert review, and rescue.**
 
-If you already pay for several AI subscriptions or API plans, you don't have to pick a model by hand for every task. `dsh-submodel` helps DSH choose models for delegated work: order your preferred channels and backups, then describe what each model does well, from frontend and backend work to research and writing.
+Based on [angel291592/dsh-submodel](https://github.com/angel291592/dsh-submodel). The GitHub project is **Swarm System**; the npm package is still `dsh-submodel` and the Cordis plugin ID is still `submodel`.
+
+**Unreleased development preview:** The unified model pool has five tiers — `edge-fast`, `core-low`, `core-mid`, `core-high`, and `edge-rescue` — separate from the five reasoning effort levels. Nine roles are built in. Team cards preview task dependencies and write-scope conflicts without dispatching work. First dispatch checks verified quota signals and needs explicit approval for protected targets. The watchdog does not automatically move up a tier or use rescue. Two confirmed failures set the 2-strike escalation flag; timeouts and missing receipts do not count. Offline verification (L2) passed; **the live host settings page and real conversations have not been tested (L3)**. The two-group settings and screenshots below show the existing npm version, not the new UI.
 
 | What you need | How to set it up |
 |---|---|
@@ -14,14 +16,13 @@ If you already pay for several AI subscriptions or API plans, you don't have to 
 
 One-line install: `dsh plugin --profile <your-profile> add dsh-submodel`
 
-![dsh-submodel: pick DSH subagent models by strength and try the next provider or model in the group on eligible failures](https://raw.githubusercontent.com/angel291592/dsh-submodel/main/assets/hero.svg)
+![Released dsh-submodel: pick DSH subagent models by strength](https://raw.githubusercontent.com/Sheldon-Bacchus/swarm-system/main/assets/hero.svg)
 
 [![npm version](https://img.shields.io/npm/v/dsh-submodel.svg)](https://www.npmjs.com/package/dsh-submodel)
 [![npm downloads](https://img.shields.io/npm/dm/dsh-submodel.svg)](https://www.npmjs.com/package/dsh-submodel)
-[![license](https://img.shields.io/npm/l/dsh-submodel.svg)](https://github.com/angel291592/dsh-submodel/blob/main/LICENSE)
-[![DSH >=0.2.2-rc.5](https://img.shields.io/badge/DSH-0.2.2--rc.5%20or%20later-4d6bfe.svg)](https://github.com/angel291592/dsh-submodel)
-[![ci](https://github.com/angel291592/dsh-submodel/actions/workflows/ci.yml/badge.svg)](https://github.com/angel291592/dsh-submodel/actions/workflows/ci.yml)
-[![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com/p/angel291592/dsh-submodel/)
+[![license](https://img.shields.io/npm/l/dsh-submodel.svg)](https://github.com/Sheldon-Bacchus/swarm-system/blob/main/LICENSE)
+[![DSH >=0.2.2-rc.5](https://img.shields.io/badge/DSH-0.2.2--rc.5%20or%20later-4d6bfe.svg)](#compatibility)
+[![ci](https://github.com/Sheldon-Bacchus/swarm-system/actions/workflows/ci.yml/badge.svg)](https://github.com/Sheldon-Bacchus/swarm-system/actions/workflows/ci.yml)
 
 **1.3.1** · Team formation self-check on by default: one visible line per new task, adjusted as new findings change the work · [full changelog](CHANGELOG.md)
 
@@ -40,6 +41,7 @@ One-line install: `dsh plugin --profile <your-profile> add dsh-submodel`
 - [Configuration (selecting a model authorizes it)](#configuration-selecting-a-model-authorizes-it)
 - [Usage reminders and automatic switching](#usage-reminders-and-automatic-switching)
 - [How it decides who does what (route-based since 0.2.0)](#how-it-decides-who-does-what-route-based-since-020)
+- [Expert roles and 5-tier effort protection](#expert-roles-and-5-tier-effort-protection)
 - [Team formation self-check (0.3.0+, on by default)](#team-formation-self-check-030-on-by-default)
 - [Relationship to the official plugins](#relationship-to-the-official-plugins)
 - [Compatibility](#compatibility)
@@ -63,7 +65,6 @@ dsh --profile <your-profile>                           # 2. start (restart the p
 Add your preferred models and backups to **Cost-effective models** or **Expert models**, order them, and add purpose notes. To let a backup take over after a failure, go to **Usage reminders → Switch models after failure**, select the group and set **Maximum number of model switches** above 0. Save and start a new conversation. Selected models are added to the Subagent allowlist automatically.
 
 > If it saves you tokens on routine work, a star on the repository is the most direct way to help others find it.
-> You can also share your routing setup in [Discussions](https://github.com/angel291592/dsh-submodel/discussions).
 
 ## Configuration (selecting a model authorizes it)
 
@@ -109,9 +110,9 @@ plugin configuration.
 
 **Settings page:** open **Plugins → Subagent model settings**. The **At a glance** panel at the top updates as you edit: it shows which model takes everyday tasks and which takes difficult problems first, and lists what is still missing, such as no cost-effective model yet or chosen models that still need authorization. Add models to either group, change the order, and enter short notes such as “Prefer for code”. The first model in each group is the usual starting point; the main model can use the notes to pick another one. Saving adds these models to the Subagent allowlist automatically. Usage reminders show only the settings the chosen mode uses, and out-of-range numbers are flagged in place. If another page saves first, your draft is kept. Load the saved settings and review the draft before saving it. If the connection drops or is replaced, the page recovers on its own — no reload needed. A draft written before that point is kept, and must be reviewed before it can be saved.
 
-![Plugins → Subagent model settings: the At a glance panel shows which model takes everyday tasks and which takes difficult problems, and what is still missing; model and channel names are blurred](https://raw.githubusercontent.com/angel291592/dsh-submodel/main/assets/screenshot-settings.png)
+![Plugins → Subagent model settings: the At a glance panel shows which model takes everyday tasks and which takes difficult problems, and what is still missing; model and channel names are blurred](https://raw.githubusercontent.com/Sheldon-Bacchus/swarm-system/main/assets/screenshot-settings.png)
 
-![Delegation models: order both groups, add purpose notes and set a default reasoning effort; model and channel names are blurred](https://raw.githubusercontent.com/angel291592/dsh-submodel/main/assets/screenshot-models.png)
+![Delegation models: order both groups, add purpose notes and set a default reasoning effort; model and channel names are blurred](https://raw.githubusercontent.com/Sheldon-Bacchus/swarm-system/main/assets/screenshot-models.png)
 
 **First-run wizard:** call `configure_submodel` from a top-level agent with `autoConfigure` on and no execution model configured. It asks for the execution and expert models once, then writes both the plugin settings and the host authorization; the result says which write did not go through. Saving an execution model hides the wizard.
 
@@ -152,6 +153,8 @@ Full field reference:
 | `watchdog.warnTokens` | `100000` | Threshold for cumulative reported token usage (a positive integer) |
 | `watchdog.graceMs` | `60000` | `1000`–`600000` milliseconds after the finish-up reminder is delivered |
 | `watchdog.maxRetries` | `1` | Maximum number of automatic retries per task, `0`–`2` |
+| `expertRoles` | `'defaults'` (nine built-in roles) | Role list `{roles: [...]}`; each entry is `{id, name, description?, defaultGroup?, provider?, model?, defaultEffort?, promptTemplate?, protected?, builtIn?}`. An empty `provider`/`model` leaves the role unbound and uses the first available model in `defaultGroup` (`executors`/`experts`). Set the `'defaults'` sentinel to restore the built-in roles. See “Expert roles and 5-tier effort protection” below |
+| `effortPolicy` | `{protectedEfforts: ['max'], protectRescueRole: true, preferHeterogeneousReview: true}` | Effort protection policy: protected tiers, always-protected `rescue` role, and different-model preference for review roles. See “Expert roles and 5-tier effort protection” below |
 
 ## Usage reminders and automatic switching
 
@@ -192,8 +195,8 @@ Built-in behaviour:
   are unavailable to a child, preventing recursive delegation.
 - **`delegate_task`**: same parameters as the native `subagent` (`description`, `prompt`, and optional
   `provider` / `model` / `reasoning_effort`; `provider` and `model` must be supplied **together** — one alone
-  fails immediately). When a call names no reasoning effort, the model's configured default from the two
-  groups applies; unset leaves it to the model. It goes through `ctx.tools.execute` and raises a real native call, so the host's
+  fails immediately), plus two plugin-specific optional parameters, `role` and `allow_protected` (see “Expert roles and 5-tier effort protection” below).
+  When a call names no reasoning effort, the deterministic priority in the next section applies. It goes through `ctx.tools.execute` and raises a real native call, so the host's
   allowlist, preflight, and permissions still apply. On success it returns the native receipt `{kind: 'activation', name}`.
   Use the name to look up or message the subagent. The runtime delivers a separate completion notice.
   The child's `name` is composed by the plugin from **model + channel** (for example
@@ -217,9 +220,34 @@ Two typical calls:
 { "description": "review the state machine", "prompt": "<complete task>", "provider": "your-provider", "model": "your-model" }
 ```
 
-![Older delegation example: the main model runs the team formation self-check (the three fixed lines shown are the legacy format), delegates the work, and folds the subagent's findings into a table; model names and the sidebar are masked](https://raw.githubusercontent.com/angel291592/dsh-submodel/main/assets/screenshot-demo.png)
+![Older delegation example: the main model runs the team formation self-check (the three fixed lines shown are the legacy format), delegates the work, and folds the subagent's findings into a table; model names and the sidebar are masked](https://raw.githubusercontent.com/Sheldon-Bacchus/swarm-system/main/assets/screenshot-demo.png)
 
 > The image above illustrates the legacy three-line format; the visible self-check format since 1.3.1 is defined below.
+
+## Expert roles and 5-tier effort protection
+
+> This is an unreleased contract (`Unreleased` in `CHANGELOG.md`): offline gates pass (L2), but **the real host settings page and live conversation acceptance (L3) have not been executed**.
+
+**Expert roles**: nine built-in defaults — `planner`, `researcher`, `implementer`, `frontend`, `backend`, `integrator`, `reviewer`, `verifier`, `rescue`. They bind **no concrete model** by default (`provider`/`model` empty) and pick the first available model from their `defaultGroup`. Add, delete, edit and reorder roles freely in settings, or restore the defaults; restoring saves the `'defaults'` sentinel instead of expanding the nine built-ins into a user array. Role ids must match `^[a-z][a-z0-9_-]{0,31}$`, built-in ids are reserved, `provider`/`model` must be supplied as a pair and may only bind models configured for delegation, and `promptTemplate` may hold at most 4000 characters.
+
+**Five effort tiers**: `low` / `medium` / `high` / `xhigh` / `max`. The applied tier follows a deterministic priority, taking the first valid value: explicit `reasoning_effort` in the call > role `defaultEffort` > the model row's `reasoningEffort` > the legacy `executor.reasoningEffort` > the model's own default.
+
+**Effort protection (`effortPolicy`)**:
+
+| Field | Default | Effect |
+|---|---|---|
+| `protectedEfforts` | `['max']` | Protected tiers; a first dispatch to them needs an explicit release, and automatic retries never use them |
+| `protectRescueRole` | `true` | Always protect the `rescue` role: even if the role itself is not marked protected, a first dispatch needs an explicit release and it is never retried automatically |
+| `preferHeterogeneousReview` | `true` | When a review role is routed automatically, prefer a candidate with a different `provider:model` from the execution side (needs at least two eligible non-protected candidates) |
+
+Protection takes the strictest of three axes — model (the route's configured tier is protected), role (`protected: true`, or a protected `rescue`), and requested tier (the requested effort is in `protectedEfforts`). A first dispatch to a protected target is refused by default; `watchdog` automatic re-dispatch never releases a protected target and never retries `rescue`. With both `role.protected` and `protectRescueRole` off, `rescue` loses only the role-axis protection (the model or requested tier can still protect it), while the watchdog still never retries `rescue` automatically. Delegation logs keep the requested route `requestedModel` separate from the host receipt's `observedModel` / `modelApplied` (`unknown` when it cannot be extracted), never presenting the requested route as the applied model.
+
+**New `delegate_task` parameters**:
+
+- `role` (optional): delegate as a configured role. An unknown role id returns a structured `CLARIFICATION_REQUIRED`; a malformed or format-invalid role id returns `role_invalid`; a corrupted role table returns `roles_invalid` (all with `choices` and zero activation). It never silently falls back to a plain delegation.
+- `allow_protected` (optional boolean): only an explicit `true` on the first dispatch releases a protected target; naming a protected tier is not authorization by itself. `role` and `allow_protected` are stripped before forwarding to the native `subagent`.
+
+**Read-only preview and snapshot drift**: `previewDelegation` shares the same role resolution, routing, configuration checks and protection decision as dispatch, and returns the result read-only with zero activation; it does not trust caller-supplied digests and recomputes `revision` from the snapshot fields every time, rejecting a mismatch with `snapshot_invalid`. Delegation reads the load-time `routingSnapshot` and recomputes the current `revision` before dispatch starts and before every host call; if configuration changes cause drift, it stops with `snapshot_drifted` and zero activation (without calling the host). When the host provides the optional read-only `routeAvailability` service, first dispatch (including boss-mode dispatch without a role, which picks the first available row in the `executors` group) and watchdog re-dispatch use layered avoidance: confirmed-available (`verified`) candidates come before unconfirmed/unknown (`fallback`) ones, and only when both layers are empty is the configured order kept; a missing, failing, stale or unknown service fails open to the original order without adding candidates or bypassing authorization.
 
 ## Team formation self-check (0.3.0+, on by default)
 
@@ -330,15 +358,16 @@ pwsh scripts/dsh-docker.ps1 verify  # offline check that the plugin loads in a r
 
 See [tests/docker/README.md](tests/docker/README.md) for details.
 
-Current verification counts (CI runs the same commands on every push / PR, see `.github/workflows/ci.yml`):
+Offline verification counts for the development preview (`npm test`; the [CI workflow](.github/workflows/ci.yml) runs the routing fixture, public-profile smoke, and Python driver):
 
-<!-- verification counts: fixture / Python / smoke numbers live only in this table; update here if measurements differ. -->
+<!-- Verification counts live in this table; update here if measurements differ. -->
 
 | Check | Result |
 |---|---|
-| fixture | **180** assertions, `failed: 0` |
-| Python driver | **7** test cases, `OK` |
-| Public-profile smoke | **10** assertions, `failed: 0` |
+| fixture | **235** assertions, `failed: 0` |
+| Python driver | **9** test cases, `OK` |
+| Public-profile smoke | **27** assertions, `failed: 0` |
+| Unified pool: MVP / team cards / adapters / mechanisms / runtime wiring | **8 / 17 / 27 / 13 / 14** checks, all `failed: 0` |
 
 Isolated Web automated checks for the settings page and UI used local synthetic models. They covered save and reopen, conflicting drafts, model-list recovery, light and dark themes, keyboard interaction, native control tools, and usage monitoring. Connection refreshes without a page reload, offline states and a stalled model-list request were covered separately by a DOM-level check (jsdom + React rendering the real `client.js` against stubbed host services). These settings-page checks did not exercise a personal Desktop profile or paid models. The compatibility table separately records an authorized three-message real-model smoke that only observed the visibility of the team-formation self-check; it does not cover every model or re-evaluation quality in long conversations. The team-formation prompt is guidance, not a guarantee that a model repeats it verbatim or makes the right judgement every time.
 
@@ -381,9 +410,9 @@ machine or in the repository:
 3. For an approved release, use a clean `main` with the reviewed commit. Run `pwsh scripts/release.ps1 <version> -ExpectedContentSha256 <content digest> -Publish` to check the content and push only that commit and an annotated tag carrying the digest.
 4. The [release workflow](.github/workflows/release.yml) repacks the pinned commit, verifies the same content digest, and publishes the checked archive. It then downloads the exact version to verify it and updates the GitHub Release.
 
-One-time setup: configure a Trusted Publisher in the npm package settings (repository
-`angel291592/dsh-submodel`, workflow `release.yml`, allow Direct publish). After that, releasing needs no
-npm password, one-time code, or token.
+Before releasing from this repository, a maintainer of the `dsh-submodel` npm package must configure its
+Trusted Publisher (repository `Sheldon-Bacchus/swarm-system`, workflow `release.yml`, allow Direct publish).
+The local release script also requires Git's `origin` to point to that repository.
 
 ---
 

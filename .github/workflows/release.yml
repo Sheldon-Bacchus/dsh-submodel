@@ -13,8 +13,8 @@
 #
 # npm 侧一次性前置（在 npm 包设置里配置，属敏感操作需密码/2FA）：
 #   Provider: GitHub Actions
-#   Organization or user: angel291592
-#   Repository: dsh-submodel
+#   Organization or user: Sheldon-Bacchus
+#   Repository: swarm-system（npm 包名仍为 dsh-submodel）
 #   Workflow filename: release.yml
 #   Environment:（留空）
 #   并允许 Direct publish（npm publish）。
