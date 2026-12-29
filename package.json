@@ -13,7 +13,7 @@
   },
   "scripts": {
     "test": "npm run test:node && npm run test:python",
-    "test:node": "node tests/unit/flash-routing-fixture.mjs ./lib && node tests/unit/public-profile-smoke.mjs && node tests/unit/unified-mvp-fixture.mjs && node tests/unit/unified-cards-fixture.mjs && node tests/unit/unified-adapters-fixture.mjs && node tests/unit/unified-mechanisms-fixture.mjs",
+    "test:node": "node tests/unit/flash-routing-fixture.mjs ./lib && node tests/unit/public-profile-smoke.mjs && node tests/unit/unified-mvp-fixture.mjs && node tests/unit/unified-cards-fixture.mjs && node tests/unit/unified-adapters-fixture.mjs && node tests/unit/unified-mechanisms-fixture.mjs && node tests/unit/unified-wiring-fixture.mjs",
     "test:python": "python -m unittest discover -s tests/unit -v"
   },
   "license": "MIT",

@@ -6,7 +6,54 @@ window.__ModuleLoader__.load({
     // Mirrors lib/config.js (kept in-file so client.js loads standalone); public-profile-smoke.mjs asserts the parity.
     const UI_EFFORT_TIERS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
     const UI_ROLE_ID_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/;
-    const UI_EFFORT_POLICY_DEFAULTS = Object.freeze({ protectedEfforts: Object.freeze(['max']), protectRescueRole: true, preferHeterogeneousReview: true });
+    const UI_MODEL_TIERS = Object.freeze(['fast', 'work', 'check', 'think', 'rescue']);
+    const UI_CORE_MODEL_TIERS = Object.freeze(['work', 'check', 'think']);
+    const UI_EDGE_MODEL_TIERS = Object.freeze(['fast', 'rescue']);
+    const UI_MODEL_POOL_DEFAULTS = Object.freeze({ defaultTier: 'work', paidBeforeFallback: false });
+    const UI_ROLE_DEFAULT_TIERS = Object.freeze({
+      planner: 'think', researcher: 'work', implementer: 'work', frontend: 'work', backend: 'work',
+      integrator: 'check', reviewer: 'think', verifier: 'work', rescue: 'rescue',
+    });
+    const UI_EFFORT_POLICY_DEFAULTS = Object.freeze({
+      protectedEfforts: Object.freeze(['max']),
+      protectedTiers: Object.freeze(['rescue']),
+      protectRescueRole: true,
+      preferHeterogeneousReview: true,
+    });
+    const UI_DEFAULT_TEAM_CARDS = Object.freeze([
+      Object.freeze({
+        id: 'card-research', name: '侦察小队', nameEn: 'Scout Squad', description: '只读调研小队（1 人串行，2–3 人并行）。',
+        mode: 'serial', builtIn: true,
+        slots: Object.freeze([Object.freeze({ slotId: 'researcher', role: 'researcher', count: 1, minCount: 1, maxCount: 3, when: 'always', writeScopes: Object.freeze([]), blockedBy: Object.freeze([]) })]),
+      }),
+      Object.freeze({
+        id: 'card-single-impl', name: '单兵开发', nameEn: 'Solo Build', description: '单人实现后接只读验证者复核。',
+        mode: 'serial', builtIn: true,
+        slots: Object.freeze([
+          Object.freeze({ slotId: 'implementer', role: 'implementer', count: 1, when: 'always', writeScopes: Object.freeze(['$module']), blockedBy: Object.freeze([]) }),
+          Object.freeze({ slotId: 'verifier', role: 'verifier', count: 1, when: 'always', writeScopes: Object.freeze([]), blockedBy: Object.freeze(['implementer']) }),
+        ]),
+      }),
+      Object.freeze({
+        id: 'card-parallel-dev', name: '前后端并行队', nameEn: 'FE/BE Parallel Squad', description: '前后端并行开发，经把关档整合收口后由军师档独立审阅。',
+        mode: 'partial_parallel', builtIn: true,
+        slots: Object.freeze([
+          Object.freeze({ slotId: 'frontend', role: 'frontend', count: 1, when: 'always', writeScopes: Object.freeze(['$frontend']), blockedBy: Object.freeze([]) }),
+          Object.freeze({ slotId: 'backend', role: 'backend', count: 1, when: 'always', writeScopes: Object.freeze(['$backend']), blockedBy: Object.freeze([]) }),
+          Object.freeze({ slotId: 'integrator', role: 'integrator', count: 1, when: 'always', writeScopes: Object.freeze(['$integration']), blockedBy: Object.freeze(['frontend', 'backend']) }),
+          Object.freeze({ slotId: 'reviewer', role: 'reviewer', count: 1, when: 'always', writeScopes: Object.freeze([]), blockedBy: Object.freeze(['integrator']) }),
+        ]),
+      }),
+      Object.freeze({
+        id: 'card-high-risk-review', name: '高危攻坚队', nameEn: 'High-Risk Strike Team', description: '军师规划 + 独立审阅串行，救火档仅在卡死且获单次授权后启动。',
+        mode: 'serial', builtIn: true,
+        slots: Object.freeze([
+          Object.freeze({ slotId: 'planner', role: 'planner', count: 1, when: 'always', writeScopes: Object.freeze([]), blockedBy: Object.freeze([]) }),
+          Object.freeze({ slotId: 'reviewer', role: 'reviewer', count: 1, when: 'always', writeScopes: Object.freeze([]), blockedBy: Object.freeze(['planner']) }),
+          Object.freeze({ slotId: 'rescue', role: 'rescue', count: 1, when: 'blocked_and_authorized', writeScopes: Object.freeze([]), blockedBy: Object.freeze(['reviewer']) }),
+        ]),
+      }),
+    ]);
     const UI_DEFAULT_EXPERT_ROLES = Object.freeze([
       Object.freeze({ id: 'planner', name: '规划者', description: '拆解任务、依赖关系与写入范围，产出可执行计划与验收标准。', defaultGroup: 'experts', provider: '', model: '', defaultEffort: 'high', promptTemplate: '先确认范围与验收标准，再输出带依赖顺序的执行计划；标明并行/串行与写入边界，不要直接修改文件。', protected: false, builtIn: true }),
       Object.freeze({ id: 'researcher', name: '研究者', description: '检索、核对与汇总证据，区分已核实事实与推断。', defaultGroup: 'executors', provider: '', model: '', defaultEffort: 'medium', promptTemplate: '只回报可核验的证据与来源；明确标注未验证项，不要把推断写成事实。', protected: false, builtIn: true }),
@@ -116,6 +163,65 @@ window.__ModuleLoader__.load({
         allowProtectedHelp: 'Removes the protection block for one first dispatch only. Automatic retries remain disabled.',
         protectedBlocked: 'Protected role or effort. Lower the effort, choose another role, or explicitly allow this protected delegation.',
         retryProtected: 'This task is protected and will not be retried automatically.', on: 'On',
+        tierFast: 'Fast', tierWork: 'Work', tierCheck: 'Check', tierThink: 'Think', tierRescue: 'Rescue',
+        tierFastHelp: 'Cheapest quick checks and lightweight lookups; avoid for deep work.',
+        tierWorkHelp: 'Default everyday execution tier for main implementation work.',
+        tierCheckHelp: 'Integration and verification tier; catches issues before review.',
+        tierThinkHelp: 'Planning and independent high-reasoning review tier.',
+        tierRescueHelp: 'Last-resort rescue tier for stuck tasks; needs explicit release.',
+        modelPool: 'Unified 5-tier model pool',
+        modelPoolHelp: 'One pool with five tiers replaces the two separate groups. Each provider:model may appear only once, in exactly one tier.',
+        coreTiers: 'Core tiers', edgeTiers: 'Complementary tiers',
+        modelPoolLegacy: 'Legacy two-pool mode',
+        legacyPoolNotice: 'The saved configuration still uses the legacy two-pool layout (executors / experts). Both editors stay available below; switching to the unified 5-tier pool keeps the legacy rows and imports them without loss.',
+        switchToModelPool: 'Switch to unified 5-tier model pool',
+        poolOverview: '{rows} rows · default tier: {tier}',
+        poolLegacyOverview: 'Legacy two-pool mode',
+        poolEdgeCount: '{count} rows',
+        poolEmpty: 'No models in the unified pool yet. Add one from a tier below.',
+        modelPoolCorrupt: 'The saved model pool could not be read. It is shown fail-closed until you repair or replace it; defaults are not applied silently.',
+        poolDefaultTier: 'Default tier',
+        paidBeforeFallback: 'Prioritize preferred paid rows before fallback',
+        paidBeforeFallbackHelp: 'When enabled, rows marked preferred rank higher even when they may be paid, instead of waiting for fallback.',
+        poolProvider: 'Provider', poolModel: 'Model', poolTier: 'Tier', poolPreferred: 'Preferred',
+        poolProtected: 'Protected', poolCostWeight: 'Cost weight', poolNote: 'Note',
+        poolNotePlaceholder: 'Optional note (max 120 characters)',
+        poolAdd: 'Add to {tier}', poolChoose: 'Choose a model to add',
+        poolRowCount: '{count} rows', poolEdgeToggle: 'Complementary tiers ({count} rows)',
+        poolInvalid: 'Fix the highlighted model pool fields, then save.',
+        poolRowInvalid: 'This row is not a valid model entry.',
+        poolProviderInvalid: 'Provider must be a non-empty identifier without spaces or control characters.',
+        poolModelInvalid: 'Model must be a non-empty identifier without spaces or control characters.',
+        poolTierInvalid: 'Choose a valid tier.',
+        poolDuplicate: 'This provider:model already appears in the pool. Each route can belong to only one tier.',
+        poolCostInvalid: 'Cost weight must be a finite number greater than 0.',
+        poolNoteInvalid: 'Note must be 120 characters or fewer.',
+        poolEffortInvalid: 'Choose a valid default effort.',
+        roleDefaultTier: 'Default tier', roleTierInherit: 'Follow default / legacy group',
+        roleTierInvalid: 'Choose a valid default tier.',
+        roleDefaultTierHelp: 'Optional model tier for this role; leave empty to follow the legacy default group.',
+        teamCards: 'Team design cards',
+        teamCardsHelp: 'Preview of preset and custom team formations. This is a display-only registry; no automatic dispatch is triggered from this page.',
+        teamCardsCorrupt: 'The saved team cards could not be read. It is shown fail-closed; defaults are not applied silently.',
+        teamCardsDefaults: 'Default presets', teamCardsCustom: 'Custom cards', teamCardsBuiltIn: 'Built-in',
+        cardMode: 'Mode', cardModeSerial: 'Serial', cardModePartialParallel: 'Partial parallel', cardModeParallel: 'Parallel',
+        cardSlots: 'Role slots', cardSlotCount: 'Count', cardSlotRange: 'Min {min} · Max {max}',
+        cardSlotWhenAlways: 'Always', cardSlotWhenBlocked: 'Only when blocked and authorized',
+        cardReadOnly: 'Read-only', cardBlockedBy: 'After: {slots}', cardTier: 'Tier', cardNoSlots: 'No role slots defined.',
+        cardWriteScopes: 'Write scopes',
+        cardWriteScopeConflict: 'Write-scope overlap: {slotA} ({pathA}) ↔ {slotB} ({pathB})',
+        cardWriteScopeNone: 'No basic write-scope overlap detected between concurrent slots.',
+        cardWriteScopeHint: 'Basic local check only; read-only or gated slots are skipped.',
+        zeroActivationPreview: 'Zero-activation preview: protected model tiers and the rescue tier start only after explicit confirmation in the dialog.',
+        zeroActivationPreviewHelp: 'This page never dispatches tasks. Protected tiers and rescue runs require a per-dispatch confirmation dialog.',
+        protectedModelTiers: 'Protected model tiers',
+        protectedModelTiersHelp: 'First dispatch to these model tiers needs explicit release; automatic retries never start on them. This is separate from reasoning effort.',
+        protectedModelTiersOverview: 'Protected model tiers: {tiers}',
+        protectedEffortsOverview: 'Protected reasoning efforts: {levels}',
+        tierVsEffort: 'Model tier (fast / work / check / think / rescue — which pool a model belongs to) and reasoning effort (low / medium / high / xhigh / max — how hard it thinks) are independent dimensions. Do not mix them.',
+        collapse: 'Collapse', expand: 'Expand', cardBlockedByEmpty: '—',
+        invalidCards: 'Fix the highlighted team cards, then save.',
+        invalidPool: 'Fix the highlighted model pool fields, then save.',
       },
       zh: {
         title: '派活设置', loading: '正在加载设置', unavailable: '当前配置环境没有可用的设置页。',
@@ -214,6 +320,65 @@ window.__ModuleLoader__.load({
         allowProtectedHelp: '仅对本次首派解除保护阻断；自动改派仍然禁用。',
         protectedBlocked: '受保护的角色或强度。请降低档位、换角色，或显式允许本次受保护委派。',
         retryProtected: '该任务受保护，不会自动重试。', on: '开启',
+        tierFast: '速刷', tierWork: '主力', tierCheck: '把关', tierThink: '军师', tierRescue: '救火',
+        tierFastHelp: '最省的快速检查与轻量检索；不要用于深度任务。',
+        tierWorkHelp: '日常主力执行档，承担主要实现工作。',
+        tierCheckHelp: '整合与验证档，在审阅前发现问题。',
+        tierThinkHelp: '规划与独立高推理审阅档。',
+        tierRescueHelp: '卡死任务的最后救援档；需要显式放行。',
+        modelPool: '统一 5 档模型池',
+        modelPoolHelp: '用五档统一模型池替代原来的双池分组；同一 provider:model 只能出现在一个档位中。',
+        coreTiers: '核心 3 档', edgeTiers: '互补 2 档',
+        modelPoolLegacy: '旧双池兼容模式',
+        legacyPoolNotice: '已保存的配置仍使用旧双池结构（executors / experts）。下方两个旧编辑器继续保留；切换到统一 5 档模型池时会无损导入旧行。',
+        switchToModelPool: '切换到统一 5 档模型池',
+        poolOverview: '{rows} 行 · 默认档位：{tier}',
+        poolLegacyOverview: '旧双池兼容模式',
+        poolEdgeCount: '{count} 行',
+        poolEmpty: '统一模型池里还没有模型，请从下方某个档位添加。',
+        modelPoolCorrupt: '已保存的统一模型池无法读取。当前按 fail-closed 显示且不会静默套用默认空池；请修复或替换。',
+        poolDefaultTier: '默认档位',
+        paidBeforeFallback: '回退前优先使用标记为优先的付费档',
+        paidBeforeFallbackHelp: '开启后，标记为「优先」的行即使可能付费也会排在前面，而不是等回退时才用。',
+        poolProvider: '渠道', poolModel: '模型', poolTier: '档位', poolPreferred: '优先',
+        poolProtected: '受保护', poolCostWeight: '权重', poolNote: '备注',
+        poolNotePlaceholder: '可选备注（最多 120 字符）',
+        poolAdd: '添加到 {tier} 档', poolChoose: '选择要添加的模型',
+        poolRowCount: '{count} 行', poolEdgeToggle: '互补 2 档（{count} 行）',
+        poolInvalid: '请修正高亮的模型池字段后再保存。',
+        poolRowInvalid: '这一行不是合法的模型条目。',
+        poolProviderInvalid: '渠道须为不含空白与控制字符的非空标识符。',
+        poolModelInvalid: '模型须为不含空白与控制字符的非空标识符。',
+        poolTierInvalid: '请选择有效档位。',
+        poolDuplicate: '该 provider:model 已在池中出现；同一条路由只能属于一个档位。',
+        poolCostInvalid: '权重须为大于 0 的有限数字。',
+        poolNoteInvalid: '备注不超过 120 个字符。',
+        poolEffortInvalid: '请选择有效的默认推理强度。',
+        roleDefaultTier: '默认档位', roleTierInherit: '跟随默认/旧组',
+        roleTierInvalid: '请选择有效的默认档位。',
+        roleDefaultTierHelp: '该角色的可选模型档位；留空则跟随旧默认分组。',
+        teamCards: '队形设计卡片',
+        teamCardsHelp: '展示内置预设与自定义编队。这里只是只读清单，本页不会触发自动派发。',
+        teamCardsCorrupt: '已保存的队形卡片无法读取。当前按 fail-closed 显示且不会静默套用默认卡片。',
+        teamCardsDefaults: '内置默认', teamCardsCustom: '自定义卡片', teamCardsBuiltIn: '内置',
+        cardMode: '模式', cardModeSerial: '串行', cardModePartialParallel: '部分并行', cardModeParallel: '并行',
+        cardSlots: '角色槽位', cardSlotCount: '数量', cardSlotRange: '最少 {min} · 最多 {max}',
+        cardSlotWhenAlways: '始终', cardSlotWhenBlocked: '仅卡死并获授权后',
+        cardReadOnly: '只读', cardBlockedBy: '依赖：{slots}', cardTier: '档位', cardNoSlots: '未定义角色槽位。',
+        cardWriteScopes: '写域',
+        cardWriteScopeConflict: '写域重叠：{slotA}（{pathA}）↔ {slotB}（{pathB}）',
+        cardWriteScopeNone: '并发槽位间未检测到基础写域重叠。',
+        cardWriteScopeHint: '仅本地基础检查；只读或受门控槽位不参与。',
+        zeroActivationPreview: '零激活预览：受保护模型档位与救火档仅在弹窗明确确认后启动。',
+        zeroActivationPreviewHelp: '本页不会派发任务；受保护档位与救火档位每次都需要单独的派发确认弹窗。',
+        protectedModelTiers: '受保护模型档位',
+        protectedModelTiersHelp: '首派到这些模型档位需要显式放行；自动改派永不启用。此维度与思考强度相互独立。',
+        protectedModelTiersOverview: '受保护模型档位：{tiers}',
+        protectedEffortsOverview: '受保护思考强度：{levels}',
+        tierVsEffort: '模型档位（速刷/主力/把关/军师/救火——模型所属的池）与思考强度（低/中/高/超高/最高——思考投入）是两个独立维度，请勿混淆。',
+        collapse: '折叠', expand: '展开', cardBlockedByEmpty: '—',
+        invalidCards: '请修正高亮的队形卡片后再保存。',
+        invalidPool: '请修正高亮的模型池字段后再保存。',
       },
     };
     const style = `
@@ -272,6 +437,18 @@ window.__ModuleLoader__.load({
       .submodel-model-name.submodel-muted {font-size:14px;font-weight:500}
       .submodel-row-actions {display:flex;flex:none;align-items:center;gap:2px}
       .submodel-choice-fields {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,220px);gap:12px}
+      .submodel-pool-fields {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+      .submodel-pool-flags {display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;min-height:36px}
+      .submodel-pool-flags label {display:inline-flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
+      .submodel-tier-group {display:grid;gap:10px;padding:12px 14px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px}
+      .submodel-tier-group > h5 {font-size:13px;line-height:20px;font-weight:600}
+      .submodel-tier-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+      .submodel-card-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+      .submodel-card {display:grid;gap:8px;padding:12px 14px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;min-width:0}
+      .submodel-card h5 {font-size:14px;line-height:20px;font-weight:600}
+      .submodel-card-slots {display:grid;gap:8px}
+      .submodel-card-slot {display:grid;gap:4px;padding:8px 10px;border-radius:8px;background:var(--dsw-alias-card-fill);font-size:13px;line-height:20px}
+      .submodel-card-meta {display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
       .submodel-chip {display:inline-flex;align-items:center;gap:6px;padding:1px 8px;border-radius:999px;font-size:12px;line-height:18px;font-weight:500;white-space:nowrap;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-button-ghost-active-fill)}
       .submodel-chip[data-tone=warning] {color:var(--dsw-alias-label-primary);background:var(--dsw-alias-state-warn-tertiary)}
       .submodel-settings .submodel-chip[data-tone]::before {width:6px;height:6px}
@@ -334,14 +511,14 @@ window.__ModuleLoader__.load({
       @container (max-width:600px) {
         .submodel-overview dl {grid-template-columns:minmax(0,1fr);gap:2px}
         .submodel-overview dd {margin-bottom:8px}
-        .submodel-choice-fields,.submodel-mode-grid,.submodel-role-form {grid-template-columns:minmax(0,1fr)}
+        .submodel-choice-fields,.submodel-mode-grid,.submodel-role-form,.submodel-pool-fields {grid-template-columns:minmax(0,1fr)}
       }
       @media (prefers-reduced-motion:reduce) {
         .submodel-settings *,.submodel-settings *::before {transition:none !important}
         .submodel-settings button:not(:disabled):active {transform:none}
       }
     `;
-    const fields = ['modelGroups', 'expertRoles', 'effortPolicy', 'watchdog'];
+    const fields = ['modelGroups', 'modelPool', 'expertRoles', 'effortPolicy', 'watchdog', 'teamCards'];
     // <submodel-logic>
     // Pure helpers (no React or host state): tests evaluate this block on its own.
     /** A route row only counts when both halves are non-empty strings. */
@@ -412,6 +589,7 @@ window.__ModuleLoader__.load({
     // Roles, effort policy and authorization rules mirror lib/config.js and lib/policy.js.
     // Kept free of React so tests can evaluate this block on its own.
     const tierKey = tier => `effort${tier.charAt(0).toUpperCase()}${tier.slice(1)}`;
+    const modelTierKey = tier => `tier${tier.charAt(0).toUpperCase()}${tier.slice(1)}`;
     const clone = value => structuredClone(value);
     const defaultPolicy = () => clone({ ...UI_EFFORT_POLICY_DEFAULTS, protectedEfforts: [...UI_EFFORT_POLICY_DEFAULTS.protectedEfforts] });
     /** Draft-facing policy shape; undefined when the saved value is unusable. Missing keys fall back to schema defaults; only undefined gets defaults. */
@@ -419,11 +597,17 @@ window.__ModuleLoader__.load({
       if (value === undefined) return defaultPolicy();
       if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
       const protectedEfforts = value.protectedEfforts === undefined ? [...UI_EFFORT_POLICY_DEFAULTS.protectedEfforts] : value.protectedEfforts;
+      const protectedTiers = value.protectedTiers === undefined ? [...UI_EFFORT_POLICY_DEFAULTS.protectedTiers] : value.protectedTiers;
       const protectRescueRole = value.protectRescueRole === undefined ? true : value.protectRescueRole;
       const preferHeterogeneousReview = value.preferHeterogeneousReview === undefined ? true : value.preferHeterogeneousReview;
-      if (!Array.isArray(protectedEfforts) || typeof protectRescueRole !== 'boolean' || typeof preferHeterogeneousReview !== 'boolean') return undefined;
+      if (!Array.isArray(protectedEfforts) || !Array.isArray(protectedTiers) || typeof protectRescueRole !== 'boolean' || typeof preferHeterogeneousReview !== 'boolean') return undefined;
       if (new Set(protectedEfforts).size !== protectedEfforts.length || !protectedEfforts.every(tier => UI_EFFORT_TIERS.includes(tier))) return undefined;
-      return { protectedEfforts: UI_EFFORT_TIERS.filter(tier => protectedEfforts.includes(tier)), protectRescueRole, preferHeterogeneousReview };
+      if (new Set(protectedTiers).size !== protectedTiers.length || !protectedTiers.every(tier => UI_MODEL_TIERS.includes(tier))) return undefined;
+      return {
+        protectedEfforts: UI_EFFORT_TIERS.filter(tier => protectedEfforts.includes(tier)),
+        protectedTiers: UI_MODEL_TIERS.filter(tier => protectedTiers.includes(tier)),
+        protectRescueRole, preferHeterogeneousReview,
+      };
     }
     // Display fallback only: an invalid saved policy stays flagged by `policyInvalid` and blocks saving.
     const readSavedEffortPolicy = value => normalizePolicy(value) ?? defaultPolicy();
@@ -441,8 +625,11 @@ window.__ModuleLoader__.load({
     const rolesOf = value => roleTable(value).roles;
     const rolesCorrupt = value => roleTable(value).corrupt;
     const normalizeField = (field, value) => field === 'effortPolicy' ? normalizePolicy(value) ?? value
-      : field === 'expertRoles' ? readSavedExpertRoles(value) : value;
-    const emptyRole = () => ({ id: '', name: '', description: '', defaultGroup: 'experts', provider: '', model: '', defaultEffort: '', promptTemplate: '', protected: false, builtIn: false });
+      : field === 'expertRoles' ? readSavedExpertRoles(value)
+      : field === 'modelPool' ? (value === undefined ? 'legacy'
+        : poolState(value).mode === 'pool' && poolState(value).valid ? normalizePool(value) : value)
+      : field === 'teamCards' ? (value === undefined ? 'defaults' : value) : value;
+    const emptyRole = () => ({ id: '', name: '', description: '', defaultGroup: 'experts', defaultTier: '', provider: '', model: '', defaultEffort: '', promptTemplate: '', protected: false, builtIn: false });
     const builtinRoleIds = new Set(UI_DEFAULT_EXPERT_ROLES.map(role => role.id));
     /** lib/config.js ROLE_IDENT: non-empty, no control characters, at least one non-space character. */
     const roleIdent = /^[^\p{Cc}]*[^\p{Cc}\s][^\p{Cc}]*$/u;
@@ -476,10 +663,172 @@ window.__ModuleLoader__.load({
       else if (provider !== '' && !configuredKeys.has(keyOf({ provider, model }))) errors.binding = 'roleBindingUnavailable';
       const defaultGroup = role.defaultGroup === undefined ? 'experts' : role.defaultGroup;
       if (!['executors', 'experts'].includes(defaultGroup)) errors.group = 'roleGroupInvalid';
+      const defaultTier = role.defaultTier === undefined ? '' : role.defaultTier;
+      if (defaultTier !== '' && !UI_MODEL_TIERS.includes(defaultTier)) errors.tier = 'roleTierInvalid';
       const defaultEffort = role.defaultEffort === undefined ? '' : role.defaultEffort;
       if (defaultEffort !== '' && !UI_EFFORT_TIERS.includes(defaultEffort)) errors.effort = 'roleEffortInvalid';
       if (role.protected !== undefined && typeof role.protected !== 'boolean') errors.protected = 'roleProtectedInvalid';
       return errors;
+    }
+    /** Fail-closed view of the unified pool: undefined/'legacy' is legacy mode, bad shapes are corrupt, row problems stay visible in place. */
+    function poolState(value) {
+      if (value === undefined || value === 'legacy') return { mode: 'legacy' };
+      if (!isRoleObject(value)) return { mode: 'corrupt' };
+      const defaultTier = value.defaultTier === undefined ? UI_MODEL_POOL_DEFAULTS.defaultTier : value.defaultTier;
+      const paidBeforeFallback = value.paidBeforeFallback === undefined ? false : value.paidBeforeFallback;
+      if (!UI_MODEL_TIERS.includes(defaultTier) || typeof paidBeforeFallback !== 'boolean' || !Array.isArray(value.rows)) return { mode: 'corrupt' };
+      if (!value.rows.every(isRoleObject)) return { mode: 'corrupt' };
+      const rows = value.rows.map(row => ({ ...row }));
+      const errors = rows.map((row, index) => poolRowErrors(row, index, rows));
+      return {
+        mode: 'pool', pool: { defaultTier, paidBeforeFallback, rows }, errors,
+        valid: errors.every(entry => Object.keys(entry).length === 0),
+      };
+    }
+    function poolRowErrors(row, index, rows) {
+      if (!isRoleObject(row)) return { row: 'poolRowInvalid' };
+      const errors = {};
+      if (typeof row.provider !== 'string' || !roleIdent.test(row.provider)) errors.provider = 'poolProviderInvalid';
+      if (typeof row.model !== 'string' || !roleIdent.test(row.model)) errors.model = 'poolModelInvalid';
+      if (UI_MODEL_TIERS.includes(row.tier) === false) errors.tier = 'poolTierInvalid';
+      if (typeof row.provider === 'string' && typeof row.model === 'string') {
+        const key = keyOf(row);
+        if (rows.some((other, position) => position !== index && isRoleObject(other) && keyOf(other) === key)) errors.route = 'poolDuplicate';
+      }
+      if (row.defaultEffort !== undefined && row.defaultEffort !== '' && !UI_EFFORT_TIERS.includes(row.defaultEffort)) errors.defaultEffort = 'poolEffortInvalid';
+      if (row.preferred !== undefined && typeof row.preferred !== 'boolean') errors.preferred = 'poolRowInvalid';
+      if (row.protected !== undefined && typeof row.protected !== 'boolean') errors.protected = 'poolRowInvalid';
+      if (row.note !== undefined && (typeof row.note !== 'string' || row.note.length > 120)) errors.note = 'poolNoteInvalid';
+      if (row.costWeight !== undefined) {
+        const weight = typeof row.costWeight === 'string' ? (row.costWeight.trim() === '' ? NaN : Number(row.costWeight)) : row.costWeight;
+        if (typeof weight !== 'number' || !Number.isFinite(weight) || weight <= 0) errors.costWeight = 'poolCostInvalid';
+      }
+      return errors;
+    }
+    function normalizePool(value) {
+      const state = poolState(value);
+      if (state.mode !== 'pool' || !state.valid) return undefined;
+      const { defaultTier, paidBeforeFallback, rows } = state.pool;
+      return {
+        defaultTier, paidBeforeFallback,
+        rows: rows.map(row => {
+          const out = {
+            provider: row.provider, model: row.model, tier: row.tier,
+            defaultEffort: typeof row.defaultEffort === 'string' ? row.defaultEffort : '',
+            preferred: row.preferred === true, protected: row.protected === true,
+            note: typeof row.note === 'string' ? row.note : '',
+          };
+          if (row.costWeight !== undefined) out.costWeight = typeof row.costWeight === 'string' ? Number(row.costWeight) : row.costWeight;
+          return out;
+        }),
+      };
+    }
+    const poolValid = (value) => {
+      const state = poolState(value);
+      return state.mode !== 'corrupt' && (state.mode === 'legacy' || state.valid);
+    };
+    /** Lossless seed for the legacy -> unified switch (executors -> work, experts -> think, first duplicate wins). */
+    function legacyPoolRows(groups) {
+      if (!isRoleObject(groups)) return [];
+      const seen = new Set();
+      const rows = [];
+      for (const [group, tier] of [['executors', 'work'], ['experts', 'think']]) {
+        const list = Array.isArray(groups[group]) ? groups[group] : [];
+        for (const row of list) {
+          if (!hasPair(row)) continue;
+          const key = keyOf(row);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          rows.push({
+            provider: row.provider, model: row.model, tier,
+            defaultEffort: UI_EFFORT_TIERS.includes(row.reasoningEffort) ? row.reasoningEffort : '',
+            preferred: false, protected: row.protected === true,
+            note: typeof row.note === 'string' ? row.note.slice(0, 120) : '',
+          });
+        }
+      }
+      return rows;
+    }
+    /** Same precedence as lib/policy.js roleDefaultTier: explicit tier > built-in map > legacy group > pool default. */
+    function roleTierOf(roleId, roles) {
+      const role = Array.isArray(roles) ? roles.find(item => isRoleObject(item) && item.id === roleId) : undefined;
+      if (role && UI_MODEL_TIERS.includes(role.defaultTier)) return role.defaultTier;
+      if (Object.prototype.hasOwnProperty.call(UI_ROLE_DEFAULT_TIERS, roleId)) return UI_ROLE_DEFAULT_TIERS[roleId];
+      if (role?.defaultGroup === 'executors') return 'work';
+      if (role?.defaultGroup === 'experts') return 'think';
+      return UI_MODEL_POOL_DEFAULTS.defaultTier;
+    }
+    function teamCardsOf(value) {
+      if (value === undefined || value === 'defaults') return { corrupt: false, custom: false, cards: UI_DEFAULT_TEAM_CARDS };
+      if (isRoleObject(value) && Array.isArray(value.cards)) return { corrupt: false, custom: true, cards: value.cards };
+      return { corrupt: true, custom: false, cards: [] };
+    }
+    const UI_SCOPE_PARAM = /^\$[a-zA-Z][a-zA-Z0-9_-]*$/;
+    const UI_SCOPE_GLOB = /[*?[\]{}]/;
+    function normalizeWriteScope(raw) {
+      if (typeof raw !== 'string' || /\p{Cc}/u.test(raw)) return undefined;
+      const trimmed = raw.trim();
+      if (trimmed === '' || UI_SCOPE_PARAM.test(trimmed) || UI_SCOPE_GLOB.test(trimmed)) return undefined;
+      if (/^(?:[\\/]{2}|[\\/]|[a-zA-Z]:)/.test(trimmed)) return undefined;
+      const segments = trimmed.replace(/\\/gu, '/').split('/').filter(segment => segment !== '' && segment !== '.');
+      if (segments.length === 0 || segments.some(segment => segment === '..')) return undefined;
+      return segments.join('/').toLowerCase();
+    }
+    /** Same overlap rule as lib/cards.js: equal or one path is a directory ancestor of the other; unknown scopes never conflict. */
+    const writeScopesOverlap = (left, right) => {
+      const a = normalizeWriteScope(left);
+      const b = normalizeWriteScope(right);
+      if (a === undefined || b === undefined) return false;
+      return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+    };
+    function detectWriteScopeConflicts(slots) {
+      const list = Array.isArray(slots) ? slots : [];
+      const valid = [];
+      const skipped = new Set();
+      for (const slot of list) {
+        if (!isRoleObject(slot)) continue;
+        const id = typeof slot.slotId === 'string' ? slot.slotId : '';
+        if (id === '' || skipped.has(id)) continue;
+        skipped.add(id);
+        if (slot.when === 'blocked_and_authorized') continue;
+        if (!Array.isArray(slot.writeScopes) || slot.writeScopes.length === 0) continue;
+        valid.push(slot);
+      }
+      const byId = new Map(valid.map(slot => [slot.slotId, slot]));
+      const ancestorsOf = (slotId) => {
+        const out = new Set();
+        const stack = [slotId];
+        while (stack.length > 0) {
+          const id = stack.pop();
+          const slot = byId.get(id);
+          if (!slot || !Array.isArray(slot.blockedBy)) continue;
+          for (const dependency of slot.blockedBy) {
+            if (typeof dependency !== 'string' || out.has(dependency)) continue;
+            out.add(dependency);
+            stack.push(dependency);
+          }
+        }
+        return out;
+      };
+      const conflicts = [];
+      for (let i = 0; i < valid.length; i += 1) {
+        const a = valid[i];
+        const aAncestors = ancestorsOf(a.slotId);
+        for (let j = i + 1; j < valid.length; j += 1) {
+          const b = valid[j];
+          if (aAncestors.has(b.slotId) || ancestorsOf(b.slotId).has(a.slotId)) continue;
+          for (const left of a.writeScopes) {
+            const pathA = normalizeWriteScope(left);
+            if (pathA === undefined) continue;
+            for (const right of b.writeScopes) {
+              const pathB = normalizeWriteScope(right);
+              if (pathB === undefined || !writeScopesOverlap(left, right)) continue;
+              conflicts.push({ slotA: a.slotId, slotB: b.slotId, paths: [pathA, pathB] });
+            }
+          }
+        }
+      }
+      return conflicts;
     }
     /** A model directory entry may list more effort ids than the five policy tiers; never call a listed one unavailable. */
     const effortEntry = (efforts, tier) => Array.isArray(efforts)
@@ -591,11 +940,11 @@ window.__ModuleLoader__.load({
         label: model.channel ? `${model.name} · ${model.channel}` : model.name }));
     }
 
-    function PickModel({ label, placeholder, rows, onPick }) {
+    function PickModel({ label, placeholder, rows, onPick, pickerProps = {} }) {
       const id = useId();
       return element('div', { className: 'submodel-add' },
         element('label', { htmlFor: id }, label),
-        element('select', { id, value: '', 'data-submodel-model-picker': '', disabled: rows.length === 0,
+        element('select', { id, value: '', 'data-submodel-model-picker': '', disabled: rows.length === 0, ...pickerProps,
           onChange: event => { if (event.target.value !== '') onPick(rows[Number(event.target.value)]); } },
         element('option', { value: '', disabled: true }, placeholder),
         ...rows.map((row, index) => element('option', { key: keyOf(row), value: String(index) }, row.label))));
@@ -685,8 +1034,190 @@ window.__ModuleLoader__.load({
           } }));
     }
 
+    function UnifiedPoolFields({ value, change, models, catalog, catalogStatus, allowed, grant, policy, translate }) {
+      const rootRef = useRef(null);
+      const edgeId = useId();
+      const state = poolState(value);
+      const initialRows = state.mode === 'pool' ? state.pool.rows : [];
+      const [edgeOpen, setEdgeOpen] = useState(() => initialRows.some(row => UI_EDGE_MODEL_TIERS.includes(row.tier)));
+      if (state.mode !== 'pool') return null;
+      const { defaultTier, paidBeforeFallback, rows } = state.pool;
+      const updatePool = patch => change('modelPool', { ...state.pool, ...patch });
+      const updateRows = nextRows => updatePool({ rows: nextRows });
+      const updateRow = (index, fields) => updateRows(rows.map((row, position) => position === index ? { ...row, ...fields } : row));
+      const groupKeyOf = row => UI_MODEL_TIERS.includes(row.tier) ? row.tier : 'invalid';
+      const entriesOf = key => rows.map((row, index) => ({ row, index })).filter(entry => groupKeyOf(entry.row) === key);
+      const placeholder = catalogStatus === 'loading' ? translate('directoryLoading')
+        : catalogStatus === 'offline' ? translate('offline')
+          : catalogStatus === 'error' ? translate('directoryFailedAll')
+            : models.length > 0 ? translate('poolChoose') : translate('noModels');
+      const moveRow = (key, tierIndex, by) => {
+        const positions = entriesOf(key).map(entry => entry.index);
+        const target = tierIndex + by;
+        if (target < 0 || target >= positions.length) return;
+        const nextRows = rows.slice();
+        [nextRows[positions[tierIndex]], nextRows[positions[target]]] = [nextRows[positions[target]], nextRows[positions[tierIndex]]];
+        updateRows(nextRows);
+        requestAnimationFrame(() => {
+          rootRef.current?.querySelector(`[data-submodel-pool-${by < 0 ? 'up' : 'down'}="${key}:${target}"]`)?.focus();
+        });
+      };
+      const removeRow = (key, tierIndex, index) => {
+        const nextRows = rows.filter((_row, position) => position !== index);
+        updateRows(nextRows);
+        const remaining = nextRows.filter(row => groupKeyOf(row) === key).length;
+        requestAnimationFrame(() => {
+          const selector = remaining > 0
+            ? `[data-submodel-pool-tier="${key}"] [data-submodel-pool-remove="${Math.min(tierIndex, remaining - 1)}"]`
+            : `[data-submodel-pool-add="${key}"]`;
+          rootRef.current?.querySelector(selector)?.focus();
+        });
+      };
+      const fieldError = (message, id) => message ? element('p', { className: 'submodel-field-error', id, role: 'alert' }, translate(message)) : null;
+      const addPicker = key => {
+        const available = models.filter(model => !rows.some(row => keyOf(row) === keyOf(model)));
+        return element(PickModel, {
+          label: translate('poolAdd', { tier: translate(modelTierKey(key)) }), placeholder, rows: available,
+          pickerProps: { 'data-submodel-pool-add': key },
+          onPick: model => {
+            updateRows([...rows, { provider: model.provider, model: model.model, tier: key, defaultEffort: '', preferred: false, protected: false, note: '' }]);
+            void grant([model]);
+          },
+        });
+      };
+      const renderRow = (entry, tierIndex, key) => {
+        const { row, index } = entry;
+        const errors = state.errors[index] ?? {};
+        const known = catalog.has(keyOf(row));
+        const entryModel = known ? catalog.get(keyOf(row)) : undefined;
+        const efforts = entryModel?.efforts ?? [];
+        const name = typeof row.provider === 'string' && row.provider !== '' && typeof row.model === 'string' && row.model !== ''
+          ? `${row.model} · ${row.provider}` : translate('poolRowInvalid');
+        const invalid = field => errors[field] ? 'true' : undefined;
+        const providerErrorId = `${edgeId}-pool-${index}-provider`;
+        const duplicate = errors.route;
+        return element('li', { key: `${index}:${keyOf(row)}`, className: 'submodel-choice', 'data-submodel-pool-row': String(index) },
+          element('div', { className: 'submodel-choice-head' },
+            element('span', { className: 'submodel-rank', 'aria-hidden': 'true' }, String(tierIndex + 1)),
+            element('div', { className: 'submodel-choice-title' },
+              element('span', { className: known ? 'submodel-model-name' : 'submodel-model-name submodel-muted' }, name),
+              row.preferred === true ? element('span', { className: 'submodel-chip', 'data-tone': 'accent' }, translate('poolPreferred')) : null,
+              (row.protected === true || policy.protectedTiers.includes(row.tier)) ? element('span', { className: 'submodel-chip', 'data-tone': 'accent' }, translate('poolProtected')) : null,
+              known ? null : element('span', { className: 'submodel-chip', 'data-tone': 'warning' }, translate('unavailableChip'))),
+            element('div', { className: 'submodel-row-actions' },
+              button('↑', () => { if (tierIndex > 0) moveRow(key, tierIndex, -1); }, undefined, `${translate('up')}: ${name}`,
+                { className: 'submodel-icon-button', title: translate('up'), 'aria-disabled': tierIndex === 0 ? 'true' : undefined, 'data-submodel-pool-up': `${key}:${tierIndex}` }),
+              button('↓', () => { const count = entriesOf(key).length; if (tierIndex < count - 1) moveRow(key, tierIndex, 1); }, undefined, `${translate('down')}: ${name}`,
+                { className: 'submodel-icon-button', title: translate('down'), 'aria-disabled': tierIndex === entriesOf(key).length - 1 ? 'true' : undefined, 'data-submodel-pool-down': `${key}:${tierIndex}` }),
+              button(translate('remove'), () => removeRow(key, tierIndex, index), false, `${translate('remove')}: ${name}`,
+                { className: 'submodel-quiet-button', 'data-submodel-pool-remove': String(tierIndex) }))),
+          duplicate ? element('p', { className: 'submodel-field-error', role: 'alert' }, translate(duplicate)) : null,
+          element('div', { className: 'submodel-pool-fields' },
+            element('div', { className: 'submodel-field' },
+              element('span', null, translate('poolProvider')),
+              element('input', { type: 'text', value: textOf(row.provider), 'aria-label': `${translate('poolProvider')}: ${name}`,
+                'aria-invalid': invalid('provider') ?? (duplicate ? 'true' : undefined), 'aria-describedby': errors.provider ? providerErrorId : undefined,
+                onChange: event => updateRow(index, { provider: event.target.value }) }),
+              fieldError(errors.provider, providerErrorId)),
+            element('div', { className: 'submodel-field' },
+              element('span', null, translate('poolModel')),
+              element('input', { type: 'text', value: textOf(row.model), 'aria-label': `${translate('poolModel')}: ${name}`,
+                'aria-invalid': invalid('model') ?? (duplicate ? 'true' : undefined),
+                onChange: event => updateRow(index, { model: event.target.value }) }),
+              fieldError(errors.model)),
+            element('div', { className: 'submodel-field' },
+              element('span', null, translate('poolTier')),
+              element('select', { value: UI_MODEL_TIERS.includes(row.tier) ? row.tier : '', 'aria-label': `${translate('poolTier')}: ${name}`,
+                'aria-invalid': invalid('tier'), onChange: event => updateRow(index, { tier: event.target.value }) },
+                UI_MODEL_TIERS.includes(row.tier) ? null : element('option', { value: '', disabled: true }, translate('poolTierInvalid')),
+                ...UI_MODEL_TIERS.map(tier => element('option', { key: tier, value: tier }, translate(modelTierKey(tier))))),
+              fieldError(errors.tier)),
+            element('div', { className: 'submodel-field' },
+              element('span', null, translate('defaultEffort')),
+              element(EffortTier, {
+                label: `${translate('defaultEffort')}: ${name}`, value: typeof row.defaultEffort === 'string' ? row.defaultEffort : '',
+                policy, known, efforts, translate, 'aria-invalid': invalid('defaultEffort'),
+                onChange: next => updateRow(index, { defaultEffort: next }),
+              }),
+              fieldError(errors.defaultEffort)),
+            element('div', { className: 'submodel-field' },
+              element('span', null, translate('poolCostWeight')),
+              element('input', { type: 'number', min: '0', step: 'any', value: row.costWeight ?? '',
+                'aria-label': `${translate('poolCostWeight')}: ${name}`, 'aria-invalid': invalid('costWeight'),
+                onChange: event => updateRow(index, { costWeight: event.target.value === '' ? undefined : event.target.value }) }),
+              fieldError(errors.costWeight)),
+            element('div', { className: 'submodel-field' },
+              element('span', null, translate('poolNote')),
+              element('input', { type: 'text', value: textOf(row.note), maxLength: 120, placeholder: translate('poolNotePlaceholder'),
+                'aria-label': `${translate('poolNote')}: ${name}`, 'aria-invalid': invalid('note'),
+                onChange: event => updateRow(index, { note: event.target.value }) }),
+              fieldError(errors.note))),
+          element('div', { className: 'submodel-pool-flags' },
+            element('label', null,
+              element('input', { type: 'checkbox', checked: row.preferred === true, 'aria-invalid': invalid('preferred'),
+                onChange: event => updateRow(index, { preferred: event.target.checked }) }),
+              translate('poolPreferred')),
+            element('label', null,
+              element('input', { type: 'checkbox', checked: row.protected === true, 'aria-invalid': invalid('protected'),
+                onChange: event => updateRow(index, { protected: event.target.checked }) }),
+              translate('poolProtected')),
+            errors.preferred ? element('span', { className: 'submodel-field-error', role: 'alert' }, translate(errors.preferred)) : null,
+            errors.protected ? element('span', { className: 'submodel-field-error', role: 'alert' }, translate(errors.protected)) : null),
+          allowed && !allowed.has(keyOf(row)) ? element('p', { className: 'submodel-field-error' }, translate('notAuthorized')) : null);
+      };
+      const renderTier = key => {
+        const entries = entriesOf(key);
+        const title = key === 'invalid' ? translate('poolTierInvalid') : translate(modelTierKey(key));
+        const help = key === 'invalid' ? translate('poolRowInvalid') : translate(`${modelTierKey(key)}Help`);
+        return element('div', { className: 'submodel-tier-group', key, 'data-submodel-pool-tier-group': key },
+          element('div', { className: 'submodel-tier-head' },
+            element('h5', null, title),
+            key === 'invalid' ? null : element('span', { className: 'submodel-chip' }, translate('poolRowCount', { count: entries.length }))),
+          text(`${key}-help`, help),
+          entries.length
+            ? element('ol', { className: 'submodel-list', 'data-submodel-pool-tier': key, 'aria-label': title },
+              ...entries.map((entry, tierIndex) => renderRow(entry, tierIndex, key)))
+            : null,
+          key === 'invalid' ? null : addPicker(key));
+      };
+      const edgeCount = rows.filter(row => UI_EDGE_MODEL_TIERS.includes(row.tier)).length;
+      const hasErrors = !state.valid;
+      return element('div', { ref: rootRef, className: 'submodel-group', 'data-submodel-pool': '' },
+        element('div', { className: 'submodel-group-head' }, element('h5', null, translate('modelPool')),
+          text('pool-help', translate('modelPoolHelp'))),
+        hasErrors ? element('p', { className: 'submodel-callout', 'data-tone': 'danger', 'data-submodel-pool-errors': '', role: 'alert' }, translate('poolInvalid')) : null,
+        element('div', { className: 'submodel-choice-fields' },
+          element('div', { className: 'submodel-field' },
+            element('label', { htmlFor: `${edgeId}-default` }, translate('poolDefaultTier')),
+            element('select', { id: `${edgeId}-default`, value: defaultTier,
+              onChange: event => updatePool({ defaultTier: event.target.value }) },
+              ...UI_MODEL_TIERS.map(tier => element('option', { key: tier, value: tier }, `${translate(modelTierKey(tier))} · ${tier}`)))),
+          element('div', { className: 'submodel-field' },
+            element('span', null, translate('paidBeforeFallback')),
+            element('label', { className: 'submodel-field' },
+              element('input', { type: 'checkbox', checked: paidBeforeFallback, onChange: event => updatePool({ paidBeforeFallback: event.target.checked }) }),
+              element('span', { className: 'submodel-muted' }, translate('paidBeforeFallbackHelp'))))),
+        rows.length === 0 ? element('p', { className: 'submodel-empty' }, translate('poolEmpty')) : null,
+        element('div', { className: 'submodel-group-head' }, element('h5', null, translate('coreTiers'))),
+        rows.some(row => !UI_MODEL_TIERS.includes(row.tier)) ? renderTier('invalid') : null,
+        ...UI_CORE_MODEL_TIERS.map(renderTier),
+        element('div', { className: 'submodel-tier-head' },
+          element('h5', null, translate('edgeTiers')),
+          button(`${translate(edgeOpen ? 'collapse' : 'expand')} · ${translate('poolEdgeToggle', { count: edgeCount })}`, () => setEdgeOpen(open => !open), undefined, undefined,
+            { 'aria-expanded': edgeOpen, 'aria-controls': `${edgeId}-edge`, 'data-submodel-pool-toggle': '' })),
+        element('div', { id: `${edgeId}-edge`, hidden: !edgeOpen }, ...UI_EDGE_MODEL_TIERS.map(renderTier)));
+    }
+
     function ModelFields({ settings, legacyLists, change, models, catalog, catalogStatus, reloadCatalog, allowed, grant, policy, translate }) {
       const groups = importedGroups(settings);
+      const pool = poolState(settings.modelPool);
+      const switchToPool = () => change('modelPool', {
+        defaultTier: UI_MODEL_POOL_DEFAULTS.defaultTier,
+        paidBeforeFallback: UI_MODEL_POOL_DEFAULTS.paidBeforeFallback,
+        rows: legacyPoolRows(groups),
+      });
+      const legacyEditors = ['executors', 'experts'].map(group => element(OrderedModels, { key: group, group, rows: groups[group],
+        update: rows => change('modelGroups', { ...groups, [group]: rows }), models, catalog, catalogStatus, allowed, grant, policy, translate }));
       return element('section', { className: 'submodel-section', 'aria-label': translate('models') },
         element('div', { className: 'submodel-section-head' }, element('h4', null, translate('models')),
           text('order-help', translate('orderHelp'))),
@@ -699,13 +1230,27 @@ window.__ModuleLoader__.load({
           ? element('div', { className: 'submodel-callout', 'data-tone': 'warning' },
             element('p', null, translate(catalogStatus === 'error' ? 'directoryFailedAll' : 'directoryFailed')),
             button(translate('retryCatalog'), reloadCatalog)) : null,
-        legacyLists ? element('p', { className: 'submodel-callout', 'data-tone': 'warning' }, translate('legacyLists')) : null,
-        ...['executors', 'experts'].map(group => element(OrderedModels, { key: group, group, rows: groups[group],
-          update: rows => change('modelGroups', { ...groups, [group]: rows }), models, catalog, catalogStatus, allowed, grant, policy, translate })));
+        pool.mode === 'corrupt'
+          ? element('div', { className: 'submodel-callout', 'data-tone': 'danger', 'data-submodel-pool-corrupt': '',
+            'data-submodel-invalid': '', tabIndex: -1, role: 'alert' },
+            element('p', null, translate('modelPoolCorrupt')), button(translate('switchToModelPool'), switchToPool))
+          : null,
+        pool.mode === 'legacy'
+          ? element('div', { className: 'submodel-group', 'data-submodel-pool': 'legacy' },
+            element('div', { className: 'submodel-group-head' }, element('h5', null, translate('modelPool')),
+              text('pool-legacy-notice', translate('legacyPoolNotice'))),
+            element('p', { className: 'submodel-callout', 'data-tone': 'warning' }, translate('poolLegacyOverview')),
+            button(translate('switchToModelPool'), switchToPool, undefined, undefined, { 'data-submodel-pool-switch': '' }))
+          : null,
+        pool.mode === 'pool'
+          ? element(UnifiedPoolFields, { value: settings.modelPool, change, models, catalog, catalogStatus, allowed, grant, policy, translate })
+          : null,
+        pool.mode === 'legacy' && legacyLists ? element('p', { className: 'submodel-callout', 'data-tone': 'warning' }, translate('legacyLists')) : null,
+        pool.mode === 'legacy' ? legacyEditors : null);
     }
 
     /** The page's focal point: what the saved draft does right now, and what is still missing. */
-    function Overview({ groups, mode, issues, accessKnown, accessEnabled, changed, stale, numbersInvalid, policy, roles, rolesInvalid, policyInvalid, catalogStatus, catalog, translate }) {
+    function Overview({ groups, mode, issues, accessKnown, accessEnabled, changed, stale, numbersInvalid, policy, pool, roles, rolesInvalid, policyInvalid, catalogStatus, catalog, translate }) {
       const route = (key, rows, emptyKey, required) => element('div', { className: 'submodel-overview-row', key },
         element('dt', null, translate(key)),
         element('dd', rows.length ? null : { 'data-empty': required ? 'required' : 'optional' },
@@ -715,17 +1260,29 @@ window.__ModuleLoader__.load({
       if (numbersInvalid) notes.push({ key: 'fixNumbers', tone: 'danger' });
       if (rolesInvalid) notes.push({ key: 'invalidRoles', tone: 'danger' });
       if (policyInvalid) notes.push({ key: 'invalidPolicy', tone: 'danger' });
+      if (pool.mode === 'corrupt' || (pool.mode === 'pool' && !pool.valid)) notes.push({ key: 'invalidPool', tone: 'danger' });
       if (stale) notes.push({ key: 'staleDraft', tone: 'warning' });
       if (!accessKnown && groups.executors.length + groups.experts.length > 0) notes.push({ key: 'authorization', tone: 'info' });
       // Claim readiness only after the model directory and the authorization have actually been checked.
       if (notes.length === 0 && accessKnown && catalogStatus === 'ready') notes.push({ key: changed ? 'readyDraft' : 'readySaved', tone: 'success' });
       const protectedRoles = roles.filter(role => role?.protected === true || (role?.id === 'rescue' && policy.protectRescueRole === true)).length;
       const levels = policy.protectedEfforts.length ? policy.protectedEfforts.map(tier => translate(tierKey(tier))).join(' / ') : translate('protectionNone');
+      const tierLevels = policy.protectedTiers.length ? policy.protectedTiers.map(tier => translate(modelTierKey(tier))).join(' / ') : translate('protectionNone');
+      const poolTier = pool.mode === 'pool' ? pool.pool.defaultTier : '';
+      const edgeRows = pool.mode === 'pool' ? pool.pool.rows.filter(row => UI_EDGE_MODEL_TIERS.includes(row.tier)).length : 0;
       return element('section', { className: 'submodel-overview', 'aria-label': translate('overview') },
         element('h4', null, translate('overview')),
         element('dl', null,
           route('routine', groups.executors, 'notChosen', true),
           route('hard', groups.experts, 'optionalNone', false),
+          element('div', { className: 'submodel-overview-row', key: 'modelPool' },
+            element('dt', null, translate('modelPool')),
+            element('dd', pool.mode === 'pool' ? null : { 'data-empty': pool.mode === 'corrupt' ? 'required' : 'optional' },
+              pool.mode === 'corrupt' ? translate('modelPoolCorrupt')
+                : pool.mode === 'legacy' ? translate('poolLegacyOverview')
+                  : translate('poolOverview', { rows: pool.pool.rows.length, tier: translate(modelTierKey(poolTier)) }),
+              pool.mode === 'pool'
+                ? element('span', { className: 'submodel-overview-more' }, translate('poolEdgeCount', { count: edgeRows })) : null)),
           element('div', { className: 'submodel-overview-row', key: 'watchdog' },
             element('dt', null, translate('watchdog')),
             element('dd', mode === 'off' ? { 'data-empty': 'optional' } : null, translate(modeLabels[mode] ?? 'off'))),
@@ -737,7 +1294,11 @@ window.__ModuleLoader__.load({
           element('div', { className: 'submodel-overview-row', key: 'effortPolicy' },
             element('dt', null, translate('effortPolicy')),
             element('dd', policyInvalid ? { 'data-empty': 'required' } : null,
-              policyInvalid ? translate('invalidPolicy') : translate('protectionOverview', { levels, rescue: translate(policy.protectRescueRole ? 'on' : 'off') }),
+              policyInvalid ? translate('invalidPolicy') : element('span', null, translate('protectedEffortsOverview', { levels })),
+              element('span', { className: 'submodel-overview-more' },
+                translate('protectedModelTiersOverview', { tiers: tierLevels })),
+              element('span', { className: 'submodel-overview-more' },
+                `${translate('protectRescueRole')}: ${translate(policy.protectRescueRole ? 'on' : 'off')}`),
               element('span', { className: 'submodel-overview-more' },
                 `${translate('preferHeterogeneousReview')}: ${translate(policy.preferHeterogeneousReview ? 'on' : 'off')}`)))),
         notes.length ? element('ul', { className: 'submodel-checks' },
@@ -750,13 +1311,17 @@ window.__ModuleLoader__.load({
       const id = useId();
       const update = patch => change('effortPolicy', { ...policy, ...patch });
       const toggleTier = (tier, checked) => update({ protectedEfforts: UI_EFFORT_TIERS.filter(item => item === tier ? checked : policy.protectedEfforts.includes(item)) });
+      const toggleModelTier = (tier, checked) => update({ protectedTiers: UI_MODEL_TIERS.filter(item => item === tier ? checked : policy.protectedTiers.includes(item)) });
       const levels = policy.protectedEfforts.length ? policy.protectedEfforts.map(tier => translate(tierKey(tier))).join(' / ') : translate('protectionNone');
+      const tierLevels = policy.protectedTiers.length ? policy.protectedTiers.map(tier => translate(modelTierKey(tier))).join(' / ') : translate('protectionNone');
       const summary = translate('protectionOverview', { levels, rescue: translate(policy.protectRescueRole ? 'on' : 'off') });
       const invalidProps = invalid ? { 'aria-invalid': 'true', 'aria-describedby': `${id}-error` } : {};
       return element('div', { className: 'submodel-group', 'data-submodel-policy': '' },
         element('div', { className: 'submodel-group-head' }, element('h5', null, translate('effortPolicy')),
           text('policy-help', translate('protectedEffortsHelp'))),
         invalid ? element('p', { className: 'submodel-field-error', id: `${id}-error`, role: 'alert' }, translate('invalidPolicy')) : null,
+        element('p', { className: 'submodel-callout', 'data-tone': 'info', 'data-submodel-tier-vs-effort': '', role: 'note' },
+          translate('tierVsEffort')),
         element('fieldset', { 'aria-describedby': `${id}-efforts` },
           element('legend', null, translate('protectedEfforts')),
           element('div', { className: 'submodel-choices' }, ...UI_EFFORT_TIERS.map(tier => {
@@ -766,6 +1331,18 @@ window.__ModuleLoader__.load({
               `${translate(tierKey(tier))}${checked ? ` · ${translate('protectedTag')}` : ''}`);
           })),
           element('p', { className: 'submodel-muted', id: `${id}-efforts` }, translate('protectedEffortsHelp'))),
+        element('fieldset', { 'aria-describedby': `${id}-model-tiers`, 'data-submodel-protected-tiers': '' },
+          element('legend', null, translate('protectedModelTiers')),
+          element('div', { className: 'submodel-choices' }, ...UI_MODEL_TIERS.map(tier => {
+            const checked = policy.protectedTiers.includes(tier);
+            return element('label', { key: tier },
+              element('input', { type: 'checkbox', checked, ...invalidProps,
+                'data-submodel-protected-tier': tier,
+                'aria-label': `${translate('protectedModelTiers')}: ${translate(modelTierKey(tier))}`,
+                onChange: event => toggleModelTier(tier, event.target.checked) }),
+              `${translate(modelTierKey(tier))}${checked ? ` · ${translate('protectedTag')}` : ''}`);
+          })),
+          element('p', { className: 'submodel-muted', id: `${id}-model-tiers` }, translate('protectedModelTiersHelp'))),
         element('fieldset', { 'aria-describedby': `${id}-rescue` },
           element('div', { className: 'submodel-choices' },
             element('label', null,
@@ -781,7 +1358,8 @@ window.__ModuleLoader__.load({
                 onChange: event => update({ preferHeterogeneousReview: event.target.checked }) }),
               translate('preferHeterogeneousReview'))),
           element('p', { className: 'submodel-muted', id: `${id}-hetero` }, translate('preferHeterogeneousReviewHelp'))),
-        element('p', { className: 'submodel-muted', role: 'status' }, summary));
+        element('p', { className: 'submodel-muted', role: 'status' }, summary,
+          element('span', { className: 'submodel-overview-more' }, translate('protectedModelTiersOverview', { tiers: tierLevels }))));
     }
 
     function ExpertRolesFields({ value, corrupt = false, configuredModels, configuredKeys, catalog, policy, change, savedRevision, translate }) {
@@ -874,10 +1452,17 @@ window.__ModuleLoader__.load({
         if (effort === '') return translate('defaultEffort');
         return UI_EFFORT_TIERS.includes(effort) ? translate(tierKey(effort)) : effort;
       };
+      const tierSummary = role => {
+        const tier = textOf(role?.defaultTier);
+        if (tier === '') return translate('roleTierInherit');
+        return UI_MODEL_TIERS.includes(tier) ? translate(modelTierKey(tier)) : tier;
+      };
       const roleForm = (isNew) => {
         const options = bindingRows(form);
         const bindingId = `${formId}-binding`;
         const bound = hasPair(form) ? catalog.get(keyOf(form)) : undefined;
+        const formTier = typeof form.defaultTier === 'string' ? form.defaultTier : '';
+        const formTierInvalid = formTier !== '' && !UI_MODEL_TIERS.includes(formTier);
         return element('div', { className: 'submodel-role-form' },
           element('label', { className: 'submodel-field' }, element('span', null, translate('roleId')),
             element('input', { id: `${formId}-id`, type: 'text', value: textOf(form.id), readOnly: !isNew, maxLength: 32, ...invalidProps('id'),
@@ -894,6 +1479,14 @@ window.__ModuleLoader__.load({
               element('option', { value: 'executors' }, groupLabel('executors')),
               element('option', { value: 'experts' }, groupLabel('experts'))),
             errorLine('group', draftErrors.group)),
+          element('label', { className: 'submodel-field' }, element('span', null, translate('roleDefaultTier')),
+            element('select', { id: `${formId}-tier`, value: formTier, ...invalidProps('tier'),
+              onChange: event => patchForm({ defaultTier: event.target.value }) },
+              formTierInvalid ? element('option', { value: formTier, disabled: true }, translate('roleTierInvalid')) : null,
+              element('option', { value: '' }, translate('roleTierInherit')),
+              ...UI_MODEL_TIERS.map(tier => element('option', { key: tier, value: tier }, translate(modelTierKey(tier))))),
+            errorLine('tier', draftErrors.tier),
+            element('p', { className: 'submodel-muted' }, translate('roleDefaultTierHelp'))),
           element('label', { className: 'submodel-field' }, element('span', null, translate('roleBinding')),
             element('select', { id: bindingId, value: hasPair(form) ? keyOf(form) : '',
               ...invalidProps('binding'), 'aria-describedby': [draftErrors.binding ? `${bindingId}-error` : '', `${bindingId}-help`].filter(Boolean).join(' '),
@@ -955,7 +1548,7 @@ window.__ModuleLoader__.load({
               button(translate('remove'), () => removeRole(index), undefined, `${translate('remove')}: ${name}`,
                 { className: 'submodel-quiet-button', 'data-submodel-role-remove': String(index) }))),
           element('p', { className: 'submodel-muted' },
-            `${translate('roleGroup')}: ${groupLabel(textOf(role.defaultGroup) || 'experts')} · ${translate('roleDefaultEffort')}: ${effortSummary(role)} · ${translate('roleBinding')}: ${bindingLabel(role)}`),
+            `${translate('roleGroup')}: ${groupLabel(textOf(role.defaultGroup) || 'experts')} · ${translate('roleDefaultTier')}: ${tierSummary(role)} · ${translate('roleDefaultEffort')}: ${effortSummary(role)} · ${translate('roleBinding')}: ${bindingLabel(role)}`),
           rowError && !open ? element('p', { className: 'submodel-field-error', 'data-submodel-invalid': '' }, translate(rowError)) : null,
           open ? roleForm(false) : null);
       };
@@ -982,9 +1575,81 @@ window.__ModuleLoader__.load({
             : button(translate('restoreDefaultRoles'), () => setConfirmRestore(true), false, undefined, { 'data-submodel-role-restore': '' })));
     }
 
-    function RoleAndEffortFields({ effortPolicy, policyInvalid, roles, rolesInvalid, rolesCorrupt, configuredModels, configuredKeys, catalog, change, savedRevision, translate }) {
-      return element('section', { className: 'submodel-section', 'aria-label': `${translate('expertRoles')} · ${translate('effortPolicy')}` },
+    const CARD_MODE_KEYS = { serial: 'cardModeSerial', partial_parallel: 'cardModePartialParallel', parallel: 'cardModeParallel' };
+    function TeamCardsFields({ value, roles, policy, translate }) {
+      const state = teamCardsOf(value);
+      const roleOf = roleId => Array.isArray(roles) ? roles.find(role => isRoleObject(role) && role.id === roleId) : undefined;
+      const protectedTiers = Array.isArray(policy?.protectedTiers) ? policy.protectedTiers : UI_EFFORT_POLICY_DEFAULTS.protectedTiers;
+      const slotView = (slot, index) => {
+        if (!isRoleObject(slot)) return element('li', { key: `slot-${index}`, className: 'submodel-card-slot submodel-muted' }, translate('cardNoSlots'));
+        const roleId = textOf(slot.role);
+        const role = roleOf(roleId);
+        const tier = roleTierOf(roleId, roles);
+        const isProtected = role?.protected === true || roleId === 'rescue' || protectedTiers.includes(tier);
+        const scopes = Array.isArray(slot.writeScopes) ? slot.writeScopes.filter(scope => typeof scope === 'string') : [];
+        const blockedBy = Array.isArray(slot.blockedBy) ? slot.blockedBy.filter(item => typeof item === 'string') : [];
+        const count = typeof slot.count === 'number' && Number.isFinite(slot.count) ? slot.count : 1;
+        const hasRange = typeof slot.minCount === 'number' || typeof slot.maxCount === 'number';
+        const range = hasRange ? translate('cardSlotRange', {
+          min: typeof slot.minCount === 'number' ? slot.minCount : count,
+          max: typeof slot.maxCount === 'number' ? slot.maxCount : count,
+        }) : '';
+        return element('li', { key: `slot-${textOf(slot.slotId) || index}-${index}`, className: 'submodel-card-slot',
+          'data-submodel-card-slot': textOf(slot.slotId) || `slot-${index}` },
+          element('div', { className: 'submodel-card-slot-head' },
+            element('strong', null, textOf(slot.slotId) || `slot-${index}`),
+            element('span', { className: 'submodel-muted' }, `role: ${roleId || '—'}`),
+            isProtected ? element('span', { className: 'submodel-chip', 'data-tone': 'accent' }, translate('protectedTag')) : null),
+          element('p', { className: 'submodel-muted' },
+            `${translate('cardSlotCount')}: ${count}${range ? ` · ${range}` : ''} · ${translate(slot.when === 'blocked_and_authorized' ? 'cardSlotWhenBlocked' : 'cardSlotWhenAlways')}`),
+          element('p', { className: 'submodel-muted' },
+            `${translate('cardTier')}: ${translate(modelTierKey(tier))}${isProtected ? ` · ${translate('protectedTag')}` : ''}`),
+          blockedBy.length ? element('p', { className: 'submodel-muted' }, translate('cardBlockedBy', { slots: blockedBy.join(', ') })) : null,
+          scopes.length ? element('p', { className: 'submodel-muted' }, `${translate('cardWriteScopes')}: ${scopes.join(', ')}`) : null);
+      };
+      const cardView = (rawCard, index) => {
+        const card = isRoleObject(rawCard) ? rawCard : {};
+        const name = textOf(card.name) || translate('teamCardsCustom');
+        const nameEn = textOf(card.nameEn);
+        const mode = CARD_MODE_KEYS[card.mode] ? translate(CARD_MODE_KEYS[card.mode]) : textOf(card.mode) || '—';
+        const slots = Array.isArray(card.slots) ? card.slots : [];
+        const conflicts = detectWriteScopeConflicts(slots);
+        return element('article', { key: `${textOf(card.id) || 'card'}-${index}`, className: 'submodel-card',
+          'data-submodel-team-card': textOf(card.id) || `card-${index}`, 'data-submodel-card-mode': textOf(card.mode) },
+          element('div', { className: 'submodel-card-head' },
+            element('h5', null, name, nameEn ? element('span', { className: 'submodel-muted' }, ` · ${nameEn}`) : null),
+            element('span', { className: 'submodel-chip' }, translate(card.builtIn === true ? 'teamCardsBuiltIn' : 'teamCardsCustom'))),
+          textOf(card.description) ? element('p', { className: 'submodel-muted' }, textOf(card.description)) : null,
+          element('p', { className: 'submodel-muted' }, `${translate('cardMode')}: ${mode}`),
+          slots.length
+            ? element('ol', { className: 'submodel-card-slots', 'aria-label': translate('cardSlots') }, ...slots.map(slotView))
+            : element('p', { className: 'submodel-muted' }, translate('cardNoSlots')),
+          conflicts.length
+            ? element('ul', { className: 'submodel-card-conflicts', 'data-submodel-card-conflicts': '' },
+              ...conflicts.map((conflict, conflictIndex) => element('li', { key: `${conflict.slotA}:${conflict.slotB}:${conflictIndex}`, className: 'submodel-field-error' },
+                translate('cardWriteScopeConflict', {
+                  slotA: conflict.slotA, slotB: conflict.slotB, pathA: conflict.paths[0], pathB: conflict.paths[1],
+                }))))
+            : element('p', { className: 'submodel-muted', 'data-submodel-card-conflicts': '' }, translate('cardWriteScopeNone')),
+          element('p', { className: 'submodel-muted' }, translate('cardWriteScopeHint')));
+      };
+      return element('div', { className: 'submodel-group', 'data-submodel-team-cards': '' },
+        element('div', { className: 'submodel-group-head' }, element('h5', null, translate('teamCards')),
+          text('team-cards-help', translate('teamCardsHelp'))),
+        element('p', { className: 'submodel-callout', 'data-tone': 'info', 'data-submodel-zero-activation': '', role: 'note' },
+          translate('zeroActivationPreview'), element('br'), translate('zeroActivationPreviewHelp')),
+        state.corrupt
+          ? element('p', { className: 'submodel-callout', 'data-tone': 'danger', 'data-submodel-team-cards-corrupt': '',
+            'data-submodel-invalid': '', tabIndex: -1, role: 'alert' }, translate('teamCardsCorrupt'))
+          : element('div', { className: 'submodel-card-grid', 'data-submodel-team-cards-custom': state.custom ? '' : undefined },
+            element('p', { className: 'submodel-muted' }, state.custom ? translate('teamCardsCustom') : translate('teamCardsDefaults')),
+            ...state.cards.map((card, index) => cardView(card, index))));
+    }
+
+    function RoleAndEffortFields({ effortPolicy, policyInvalid, roles, rolesInvalid, rolesCorrupt, teamCards, configuredModels, configuredKeys, catalog, change, savedRevision, translate }) {
+      return element('section', { className: 'submodel-section', 'aria-label': `${translate('expertRoles')} · ${translate('teamCards')} · ${translate('effortPolicy')}` },
         element(ExpertRolesFields, { value: roles, corrupt: rolesCorrupt, configuredModels, configuredKeys, catalog, policy: effortPolicy, change, savedRevision, translate }),
+        element(TeamCardsFields, { value: teamCards, roles, policy: effortPolicy, translate }),
         element(EffortPolicyFields, { policy: effortPolicy, invalid: policyInvalid, change, translate }));
     }
 
@@ -1173,9 +1838,47 @@ window.__ModuleLoader__.load({
             changes.modelGroups = draftGroups;
             if (equal(draftGroups, current.value.modelGroups)) delete changes.modelGroups;
           }
+          if (Object.hasOwn(changes, 'modelPool')) {
+            const previous = draft.source.modelPool;
+            const remote = current.value.modelPool;
+            const local = changes.modelPool;
+            if (equal(normalizeField('modelPool', local), normalizeField('modelPool', previous))
+              || equal(normalizeField('modelPool', local), normalizeField('modelPool', remote))) {
+              delete changes.modelPool;
+            } else {
+              const sourceState = poolState(previous);
+              const remoteState = poolState(remote);
+              const localState = poolState(local);
+              if (localState.mode === 'pool' && !localState.valid) {
+                overlap = true;
+              } else if (sourceState.mode === 'pool' && remoteState.mode === 'pool' && localState.mode === 'pool') {
+                // Whole-value merge of the pool: a route may belong to one tier only. If the remote moved or
+                // added a route and the local side also changed that route's tier or removed it, keep local and warn.
+                const sourceRows = new Map(sourceState.pool.rows.map(row => [keyOf(row), row]));
+                const remoteRows = new Map(remoteState.pool.rows.map(row => [keyOf(row), row]));
+                const localRows = new Map(localState.pool.rows.map(row => [keyOf(row), row]));
+                const touched = new Set();
+                for (const [key, row] of localRows) {
+                  const savedRow = sourceRows.get(key);
+                  if (!savedRow || savedRow.tier !== row.tier) touched.add(key);
+                }
+                for (const [key, row] of remoteRows) {
+                  const savedRow = sourceRows.get(key);
+                  if (!savedRow || savedRow.tier !== row.tier) touched.add(key);
+                }
+                for (const key of touched) {
+                  const localTier = localRows.get(key)?.tier ?? null;
+                  const remoteTier = remoteRows.get(key)?.tier ?? null;
+                  if (localTier !== remoteTier) overlap = true;
+                }
+              } else if (!equal(normalizeField('modelPool', previous), normalizeField('modelPool', remote))) {
+                overlap = true;
+              }
+            }
+          }
           // Whole-value three-way for policy, roles and watchdog. expertRoles compares raw values so the
           // 'defaults' sentinel is never treated as the same thing as a stored array of the nine roles.
-          for (const field of ['watchdog', 'effortPolicy', 'expertRoles']) {
+          for (const field of ['watchdog', 'effortPolicy', 'expertRoles', 'teamCards']) {
             if (!Object.hasOwn(changes, field)) continue;
             const remote = current.value[field];
             const local = changes[field];
@@ -1210,12 +1913,23 @@ window.__ModuleLoader__.load({
           const policyBad = normalizePolicy(settings.effortPolicy) === undefined;
           const rolesBad = rolesCorrupt(settings.expertRoles)
             || roles.some((role, index) => Object.keys(roleErrors(role, index, roles, configuredKeys)).length > 0);
-          if (policyBad || rolesBad) {
-            setFeedback(policyBad && rolesBad ? 'invalid' : policyBad ? 'invalidPolicy' : 'invalidRoles');
+          const poolBad = !poolValid(settings.modelPool);
+          const cardsBad = teamCardsOf(settings.teamCards).corrupt;
+          if (policyBad || rolesBad || poolBad || cardsBad) {
+            const badCount = [policyBad, rolesBad, poolBad, cardsBad].filter(Boolean).length;
+            setFeedback(badCount > 1 ? 'invalid'
+              : policyBad ? 'invalidPolicy' : rolesBad ? 'invalidRoles' : poolBad ? 'invalidPool' : 'invalidCards');
             event.currentTarget.querySelector('[aria-invalid="true"], [data-submodel-invalid]')?.focus();
             return;
           }
           if (Object.hasOwn(patch, 'effortPolicy')) patch.effortPolicy = normalizePolicy(patch.effortPolicy) ?? patch.effortPolicy;
+          if (Object.hasOwn(patch, 'modelPool')) {
+            const state = poolState(patch.modelPool);
+            if (state.mode === 'pool' && state.valid) patch.modelPool = normalizePool(patch.modelPool);
+          }
+          if (Object.hasOwn(patch, 'teamCards') && patch.teamCards !== 'defaults' && isRoleObject(patch.teamCards) && Array.isArray(patch.teamCards.cards)) {
+            patch.teamCards = { cards: patch.teamCards.cards };
+          }
           const operations = fields.filter(field => Object.hasOwn(patch, field))
             .map(field => ({ op: 'set', path: [field], value: patch[field] }));
           const currentConnection = () => active.current;
@@ -1283,7 +1997,7 @@ window.__ModuleLoader__.load({
             bannerLine,
             element('fieldset', { disabled: !canEdit || saving, className: 'submodel-models', 'data-locked': canEdit ? undefined : '' },
               element(Overview, { groups, mode: settings.watchdog?.mode ?? 'off', changed, stale: isStale, numbersInvalid,
-                policy: effortPolicy, roles, rolesInvalid, policyInvalid,
+                policy: effortPolicy, pool: poolState(settings.modelPool), roles, rolesInvalid, policyInvalid,
                 catalogStatus: catalogState.status, catalog, translate, accessKnown: allowed !== undefined,
                 accessEnabled: isReady(authorization) ? authorization.value.enabled === true : undefined,
                 issues: readinessOf({ groups, catalog, catalogStatus: catalogState.status, allowed }) }),
@@ -1291,7 +2005,8 @@ window.__ModuleLoader__.load({
                 (saved.value.fallbacks?.length > 0 || saved.value.watchdog?.mode === 'retry'),
                 change: edit, models: availableModels, catalog, catalogStatus: catalogState.status, reloadCatalog, allowed, grant,
                 policy: effortPolicy, translate }),
-              element(RoleAndEffortFields, { effortPolicy, policyInvalid, roles, rolesInvalid, rolesCorrupt: rolesCorruptNow, configuredModels, configuredKeys, catalog,
+              element(RoleAndEffortFields, { effortPolicy, policyInvalid, roles, rolesInvalid, rolesCorrupt: rolesCorruptNow, teamCards: settings.teamCards,
+                configuredModels, configuredKeys, catalog,
                 change: edit, savedRevision: saved.revision, translate }),
               element(MonitoringFields, { value: settings.watchdog, grouped: Boolean(settings.modelGroups?.executors), change: edit, translate })),
             element('div', { className: 'submodel-savebar',
