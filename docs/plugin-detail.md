@@ -19,4 +19,4 @@
 
   *以上为未发布契约：已通过离线门禁（L2），真实宿主设置页与实机会话验收（L3）尚未执行。 This is an unreleased contract: offline gates pass (L2); the real host settings page and live conversation acceptance (L3) have not been executed.*
 
-项目主页、安装说明与更新日志 · Project home, install guide and changelog: [github.com/angel291592/dsh-submodel](https://github.com/angel291592/dsh-submodel)
+项目主页、安装说明与更新日志 · Project home, install guide and changelog: [Sheldon-Bacchus/swarm-system](https://github.com/Sheldon-Bacchus/swarm-system)（npm: `dsh-submodel`）

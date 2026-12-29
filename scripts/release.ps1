@@ -251,7 +251,7 @@ try {
         foreach ($check in $originChecks) {
             $answer = Invoke-Git $check.Label $check.Args -AllowFailure
             $routes = @($answer.Stdout -split "`n" | Where-Object { $_.Trim() })
-            $publicOrigin = '^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)angel291592/dsh-submodel(?:\.git)?/?$'
+            $publicOrigin = '^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)Sheldon-Bacchus/swarm-system(?:\.git)?/?$'
             if ($answer.ExitCode -ne 0 -or $routes.Count -ne 1 -or $routes[0] -cnotmatch $publicOrigin) {
                 throw "发布远端检查失败（$($check.Label)），需要唯一的公开仓 origin。"
             }
@@ -259,7 +259,7 @@ try {
     }
     Assert-PublicOrigin
     $null = Invoke-Git 'fetch origin main --tags' @('fetch', 'origin', 'main', '--tags')
-    Write-Host 'origin：github.com/angel291592/dsh-submodel'
+    Write-Host 'origin：github.com/Sheldon-Bacchus/swarm-system'
 
     $branch = (Invoke-Git 'branch --show-current' @('branch', '--show-current')).Stdout.Trim()
     $headSha = (Invoke-Git 'rev-parse HEAD' @('rev-parse', 'HEAD')).Stdout.Trim()

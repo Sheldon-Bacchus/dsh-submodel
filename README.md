@@ -1,8 +1,10 @@
-# dsh-submodel
+# Swarm System
 
-**给 DeepSeek Harness（DSH）的多模型路由插件：让套餐有备选，让模型各做擅长的事。**
+**DeepSeek Harness（DSH）的子代理路由插件。为可核验的执行、专家审阅和救援任务分别配置模型。**
 
-有多个 AI 订阅或 API 套餐，不用每次都手动换模型。`dsh-submodel` 帮 DSH 给子任务选模型：常用的排前面，其他渠道留作备选；再给每个模型写一句用途，让擅长前端、后端、分析和写作的模型在同一套流程里各展所长。
+基于上游 [angel291592/dsh-submodel](https://github.com/angel291592/dsh-submodel) 开发。GitHub 项目名为 **Swarm System**；npm 包仍叫 `dsh-submodel`，Cordis 插件 ID 仍是 `submodel`。
+
+**开发预览（未发布）**：统一模型池分为 `edge-fast`、`core-low`、`core-mid`、`core-high`、`edge-rescue` 五档，独立于模型的五档思考强度。内置九个角色；团队卡可预览任务依赖与写域冲突，不会自动派活。首派会检查可核实的额度信号，受保护目标需要显式授权；看护改派不会自动升档或使用救火档。两次确认失败会触发 2-Strike 升级标记，超时或未收到回执不计入。离线验证已通过（L2），**真实宿主设置页与实机会话验收（L3）尚未执行**。下文的两组设置和截图描述现有 npm 版的用法，不是新版界面。
 
 | 你想解决什么 | 可以怎么用 |
 |---|---|
@@ -14,14 +16,13 @@
 
 安装只要一行：`dsh plugin --profile <你的 profile> add dsh-submodel`
 
-![dsh-submodel：按特长给 DSH 子任务选模型，失败符合条件时尝试同组的下一渠道或模型](https://raw.githubusercontent.com/angel291592/dsh-submodel/main/assets/hero.svg)
+![已发布版 dsh-submodel：按特长给 DSH 子任务选模型](https://raw.githubusercontent.com/Sheldon-Bacchus/swarm-system/main/assets/hero.svg)
 
 [![npm version](https://img.shields.io/npm/v/dsh-submodel.svg)](https://www.npmjs.com/package/dsh-submodel)
 [![npm downloads](https://img.shields.io/npm/dm/dsh-submodel.svg)](https://www.npmjs.com/package/dsh-submodel)
-[![license](https://img.shields.io/npm/l/dsh-submodel.svg)](https://github.com/angel291592/dsh-submodel/blob/main/LICENSE)
-[![DSH >=0.2.2-rc.5](https://img.shields.io/badge/DSH-0.2.2--rc.5%20%E8%B5%B7-4d6bfe.svg)](https://github.com/angel291592/dsh-submodel)
-[![ci](https://github.com/angel291592/dsh-submodel/actions/workflows/ci.yml/badge.svg)](https://github.com/angel291592/dsh-submodel/actions/workflows/ci.yml)
-[![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com/p/angel291592/dsh-submodel/)
+[![license](https://img.shields.io/npm/l/dsh-submodel.svg)](https://github.com/Sheldon-Bacchus/swarm-system/blob/main/LICENSE)
+[![DSH >=0.2.2-rc.5](https://img.shields.io/badge/DSH-0.2.2--rc.5%20%E8%B5%B7-4d6bfe.svg)](#兼容性)
+[![ci](https://github.com/Sheldon-Bacchus/swarm-system/actions/workflows/ci.yml/badge.svg)](https://github.com/Sheldon-Bacchus/swarm-system/actions/workflows/ci.yml)
 
 **1.3.1** · 团队队形自检默认开启：每个新任务先给一行可见自检，随新发现调整分工 · [完整变更](CHANGELOG.md)
 
@@ -64,7 +65,6 @@ dsh --profile <你的 profile>                            # 2. 启动（装完�
 把常用模型和备选按顺序放进「性价比模型」或「专家模型」，写好用途备注。想让备选在失败后接手，到 **用量提醒 → 失败后换下一位**，勾选需要接力的组，并把「最多换几次模型」设为大于 0。保存设置并新开会话；选中的模型会自动加入「子代理」允许列表。
 
 > 如果它帮你在常规任务上省下了 token，欢迎给仓库点一个 star——这是让更多人看到它最直接的方式。
-> 也欢迎在 [Discussions](https://github.com/angel291592/dsh-submodel/discussions) 里贴出你的派活配置。
 
 ## 配置（选模型即授权）
 
@@ -104,9 +104,9 @@ DSH 原生 `subagent` 默认只允许子代理沿用父会话的路由；要让�
 
 **设置页**：在 **插件 → 派活模型设置** 打开详情。页面最上方的「派活一览」随编辑实时显示日常任务和棘手问题各自先交给哪个模型，并逐条列出还缺什么，例如还没添加性价比模型、有几个已选模型还没授权。两组都可添加模型、调整顺序并写用途备注，例如「代码优先」。每组第一位是通常的起点，主模型也可根据备注选其他项。保存后，这些模型会自动加入「子代理」允许列表。用量提醒只显示所选模式用得到的参数，超出范围的数值会就地标出。另一页先保存时，本页会保留草稿；读取最新设置并核对后再保存。连接中断或刷新后页面会自己恢复，不必重新载入；若刷新时正好有未保存的草稿，页面顶部会提示先「读取最新设置并核对草稿」再保存。
 
-![插件 → 派活模型设置：顶部「派活一览」实时显示日常任务与棘手问题各由哪个模型承担、还缺什么；截图中模型与渠道名已模糊处理](https://raw.githubusercontent.com/angel291592/dsh-submodel/main/assets/screenshot-settings.png)
+![插件 → 派活模型设置：顶部「派活一览」实时显示日常任务与棘手问题各由哪个模型承担、还缺什么；截图中模型与渠道名已模糊处理](https://raw.githubusercontent.com/Sheldon-Bacchus/swarm-system/main/assets/screenshot-settings.png)
 
-![派活模型：两组模型各自排序、写用途备注、设默认推理强度；截图中模型与渠道名已模糊处理](https://raw.githubusercontent.com/angel291592/dsh-submodel/main/assets/screenshot-models.png)
+![派活模型：两组模型各自排序、写用途备注、设默认推理强度；截图中模型与渠道名已模糊处理](https://raw.githubusercontent.com/Sheldon-Bacchus/swarm-system/main/assets/screenshot-models.png)
 
 **首次配置向导**：顶层主代理尚未设置执行模型且 `autoConfigure` 开启时，可调用 `configure_submodel`。向导一次询问执行与专家模型，并把选中的模型一并写入插件设置与「子代理」授权；哪一处没写成，结果里会直接说明。保存执行模型后，向导入口随即隐藏。
 
@@ -201,7 +201,7 @@ DSH 原生 `subagent` 默认只允许子代理沿用父会话的路由；要让�
 { "description": "复核状态机", "prompt": "<完整任务说明>", "provider": "your-provider", "model": "your-model" }
 ```
 
-![旧版派活示意图：主脑先做团队队形自检（图中固定三行为旧格式），再派子代理执行并把结果汇总成表；截图中的模型名与侧栏已做处理](https://raw.githubusercontent.com/angel291592/dsh-submodel/main/assets/screenshot-demo.png)
+![旧版派活示意图：主脑先做团队队形自检（图中固定三行为旧格式），再派子代理执行并把结果汇总成表；截图中的模型名与侧栏已做处理](https://raw.githubusercontent.com/Sheldon-Bacchus/swarm-system/main/assets/screenshot-demo.png)
 
 > 上图为旧版固定三行的派活示意；本包 1.3.1 起的可见自检格式以下文为准。
 
@@ -335,15 +335,16 @@ pwsh scripts/dsh-docker.ps1 verify  # 离线自检：确认插件能在真实 DS
 
 详见 [tests/docker/README.md](tests/docker/README.md)。
 
-当前验证计数（CI 在每次 push / PR 跑同一组命令，见 `.github/workflows/ci.yml`）：
+开发预览的离线验证计数（`npm test`；[CI 工作流](.github/workflows/ci.yml)运行 fixture、公共 profile 冒烟和 Python 驱动）：
 
-<!-- 验证计数：fixture / Python / smoke 三处数字集中在这里；实测有出入时只改本表。 -->
+<!-- 验证计数集中在这里；实测有出入时只改本表。 -->
 
 | 检查 | 结果 |
 |---|---|
 | fixture | **235** 条断言，`failed: 0` |
-| Python 驱动 | **7** 个用例 `OK` |
-| 公共 profile 冒烟 | **22** 条断言，`failed: 0` |
+| Python 驱动 | **9** 个用例 `OK` |
+| 公共 profile 冒烟 | **27** 条断言，`failed: 0` |
+| 统一模型池 · MVP / 团队卡 / 适配器 / 机制 / 运行时接入 | **8 / 17 / 27 / 13 / 14** 项，均 `failed: 0` |
 
 设置页与界面相关的隔离 Web 自动验证使用本地模拟模型，覆盖保存与重开、冲突草稿、目录恢复、亮暗主题和键盘操作；连接刷新后的自动恢复、断线与目录请求超时另用 DOM 层验证（jsdom + React 真实渲染 `client.js`，以桩服务代替宿主）覆盖；也检查了官方控制工具和用量看护。真实 Desktop 配置与付费模型的组合未由这些设置页检查验证。兼容性表另记一次经授权的 3 条消息真实模型抽验，仅观察队形自检可见性，不覆盖全部模型或长对话重判质量。队形自检是提示词，不保证模型逐字复述或每次都正确重判。
 
@@ -381,8 +382,8 @@ pwsh scripts/dsh-docker.ps1 verify  # 离线自检：确认插件能在真实 DS
 3. 获准发布后，在干净的 `main` 上准备已审阅的提交，运行 `pwsh scripts/release.ps1 <版本> -ExpectedContentSha256 <包内容摘要> -Publish`。脚本核对候选包后，推送已审阅的提交和包含摘要的注解标签。
 4. [发布工作流](.github/workflows/release.yml) 从该提交重打包，检查同一内容摘要，再发布检查过的文件。随后从 npm 下载精确版本复核，并同步 GitHub Release。
 
-首次接入需在 npm 包设置里一次性配置 Trusted Publisher（仓库 `angel291592/dsh-submodel`、
-工作流 `release.yml`，并允许 Direct publish），之后发版不再需要 npm 密码 / 动态码 / 令牌。
+从新仓库发布前，需要由 `dsh-submodel` npm 包的维护者配置 Trusted Publisher（仓库 `Sheldon-Bacchus/swarm-system`、
+工作流 `release.yml`，并允许 Direct publish）。本地发版脚本要求 Git 的 `origin` 也指向该仓库。
 
 ---
 
