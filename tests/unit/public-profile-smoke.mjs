@@ -585,6 +585,153 @@ return { hasPair, keyOf, pair, labelOf, isReady, normalizePolicy, readSavedEffor
 const optionText = (option) => option.children.join('');
 const okAuth = (value = {}, revision = 1) => ({ status: 'ready', value, revision, writable: true });
 
+// Run the real slot registration, component renders and event handlers without a browser or a host.
+function makeClientHarness(saved) {
+  let hook = 0;
+  let hooks;
+  let panel;
+  let dictionaries;
+  const frames = [];
+  const react = {
+    createElement: (tag, props, ...children) => ({ tag, props: props ?? {}, children }),
+    useEffect: () => {},
+    useId: () => 'fixture-id',
+    useState(initial) {
+      const index = hook++;
+      const state = hooks;
+      if (!(index in state)) state[index] = typeof initial === 'function' ? initial() : initial;
+      return [state[index], next => { state[index] = typeof next === 'function' ? next(state[index]) : next; }];
+    },
+    useRef(initial) {
+      const index = hook++;
+      return hooks[index] ??= { current: initial };
+    },
+    useSyncExternalStore: (_subscribe, read) => read(),
+  };
+  const store = getSnapshot => ({ getSnapshot });
+  const writes = [];
+  const form = {
+    ...store(() => saved),
+    async mutate(operations, revision) {
+      writes.push({ operations, revision });
+      for (const operation of operations) saved.value[operation.path[0]] = operation.value;
+      return true;
+    },
+  };
+  const window = { __ModuleLoader__: { load: ({ factory }) => factory(() => react).apply({
+    effect: run => run(),
+    locale: { register: (_namespace, value) => { dictionaries = value; } },
+    inject: (_keys, run) => run({
+      configForms: {
+        get: key => key === 'swarm-system' ? form : store(() => ({ status: 'unavailable' })),
+        describe: () => store(() => ({})),
+      },
+      connection: { generation: store(() => 1) },
+    }),
+    slots: {
+      inject: (_key, run) => run(),
+      register: ({ name }, render) => { if (name === 'plugins.bundle.config') panel = render; },
+    },
+  }) } };
+  new Function('window', 'requestAnimationFrame', clientSource)(window, callback => frames.push(callback));
+  const translate = (lang, key, values) => (dictionaries[lang][key] ?? key)
+    .replace(/\{(\w+)\}/g, (placeholder, name) => values?.[name] ?? placeholder);
+  const render = (component, state = []) => {
+    hooks = state;
+    hook = 0;
+    return component.tag(component.props);
+  };
+  return {
+    editor: (lang = 'en') => panel({ view: 'page', t: (key, values) => translate(lang, key, values) }),
+    render, translate, frames, writes, receive: snapshot => { saved = snapshot; },
+    read: () => saved,
+  };
+}
+
+function findClientNode(node, match) {
+  if (!node || typeof node !== 'object') return undefined;
+  if (Array.isArray(node)) return node.map(child => findClientNode(child, match)).find(Boolean);
+  return match(node) ? node : findClientNode(node.children, match);
+}
+const nodeProp = (node, key, value = '') => findClientNode(node, item => item.props[key] === value);
+const clientComponent = (node, name) => findClientNode(node, item => item.tag?.name === name);
+const clientText = node => Array.isArray(node) ? node.map(clientText).join(' ')
+  : typeof node === 'string' ? node : node?.children ? clientText(node.children) : '';
+const clientPool = (...rows) => ({ defaultTier: 'work', paidBeforeFallback: false, rows });
+const clientRoute = (tier, model = 'example') => ({ provider: 'fixture', model, tier });
+
+await check('L3-08/L3-12 regression: deleted roles are unavailable and slot labels follow the active locale', () => {
+  const ui = makeClientHarness(okAuth({}));
+  const roles = UI_DEFAULT_EXPERT_ROLES();
+  const slot = (lang, expertRoles) => {
+    ui.receive(okAuth({ expertRoles }));
+    const editor = ui.render(ui.editor(lang));
+    const roleFields = ui.render(clientComponent(editor, 'RoleAndEffortFields'));
+    return nodeProp(ui.render(clientComponent(roleFields, 'TeamCardsFields')), 'data-swarm-system-card-slot', 'implementer');
+  };
+  assert(clientText(slot('en', 'defaults')).includes('Role: implementer'), 'English role label is rendered');
+  const missing = slot('zh', { roles: roles.filter(role => role.id !== 'implementer') });
+  assert(clientText(missing).includes('角色：implementer'), 'Chinese role label is rendered');
+  assert(clientText(missing).includes('不可执行'), 'slot with deleted role explicitly says it cannot execute');
+  assert(!clientText(missing).includes(ui.translate('zh', 'tierWork')), 'missing role does not advertise a fallback tier');
+  assert(!clientText(slot('zh', 'defaults')).includes('不可执行'), 'restoring the role clears the warning');
+});
+
+await check('L3-12 regression: deleting the final pool row focuses the enabled picker or tier heading', () => {
+  for (const available of [false, true]) {
+    const ui = makeClientHarness(okAuth({ modelPool: clientPool(clientRoute('work')) }));
+    const modelFields = ui.render(clientComponent(ui.render(ui.editor()), 'ModelFields'));
+    const pool = clientComponent(modelFields, 'UnifiedPoolFields');
+    const models = available ? [clientRoute('work', 'available')] : [];
+    const state = [];
+    pool.props = { ...pool.props, models, change: (_field, next) => { pool.props.value = next; } };
+    const before = ui.render(pool, state);
+    nodeProp(before, 'data-swarm-system-pool-remove', '0').props.onClick();
+    const after = ui.render(pool, state);
+    const picker = nodeProp(ui.render(findClientNode(after, node => node.tag?.name === 'PickModel'
+      && node.props.pickerProps['data-swarm-system-pool-add'] === 'work')), 'data-swarm-system-pool-add', 'work');
+    assertEqual(picker.props.disabled, !available, 'the picker actually reflects the model catalog');
+    const tier = nodeProp(after, 'data-swarm-system-pool-tier-group', 'work');
+    const heading = findClientNode(tier, node => node.tag === 'h5');
+    let focused;
+    const pickerElement = { disabled: picker.props.disabled, focus: () => { if (!picker.props.disabled) focused = 'picker'; } };
+    const headingElement = { focus: () => { if (heading.props.tabIndex === -1) focused = 'heading'; } };
+    after.props.ref.current = { querySelector: selector => selector.includes('pool-add="work"') ? pickerElement
+      : selector.includes('"work"') && selector.includes('h5') ? headingElement : null };
+    ui.frames.shift()();
+    assertEqual(focused, available ? 'picker' : 'heading', 'focus lands in the edited tier instead of the page body');
+  }
+});
+
+await check('L3-13 regression: reviewing a conflicting cross-tier move cannot write, even on direct submit', async () => {
+  const initial = okAuth({ modelPool: clientPool(clientRoute('fast')) });
+  const ui = makeClientHarness(initial);
+  const state = [];
+  const editor = () => ui.render(ui.editor(), state);
+  const form = () => findClientNode(editor(), node => node.tag === 'form');
+  const saveButton = node => nodeProp(node, 'type', 'submit');
+  const review = () => findClientNode(form(), node => node.tag === 'button' && clientText(node) === ui.translate('en', 'retain'));
+  const submit = () => form().props.onSubmit({ preventDefault() {} });
+  clientComponent(form(), 'ModelFields').props.change('modelPool', clientPool(clientRoute('check')));
+  ui.receive(okAuth({ modelPool: clientPool(clientRoute('work')) }, 2));
+  assertEqual(saveButton(form()).props.disabled, true, 'a stale draft cannot save');
+  review().props.onClick();
+  assertEqual(saveButton(form()).props.disabled, true, 'review does not unlock a conflicting draft');
+  assert(clientText(form()).includes('Discard'), 'review offers a way to recover');
+  review()?.props.onClick();
+  await submit();
+  assertEqual(ui.writes, [], 'no conflicting write reaches the host');
+  assertEqual(ui.read().value.modelPool.rows, [clientRoute('work')], 'first write is intact and route appears exactly once');
+  findClientNode(form(), node => node.tag === 'button' && clientText(node) === ui.translate('en', 'discard')).props.onClick();
+  clientComponent(form(), 'ModelFields').props.change('modelPool', clientPool(clientRoute('think')));
+  ui.receive(okAuth({ modelPool: clientPool(clientRoute('work')), expertRoles: 'defaults' }, 3));
+  review().props.onClick();
+  assertEqual(saveButton(form()).props.disabled, false, 'an unrelated newer revision still permits a reviewed save');
+  await submit();
+  assertEqual(ui.writes.map(write => write.revision), [3], 'legitimate save uses the reviewed revision');
+  assertEqual(ui.read().value.modelPool.rows.map(row => row.tier), ['think'], 'legitimate change persists');
+});
+
 await check('行为契约: 损坏的 expertRoles 不静默展开为默认角色，也不触发空引用', () => {
   const logic = loadClientLogic();
   for (const corrupt of [null, 'explicit-table', 7, [], { roles: null }, { roles: 'none' }, { roles: [null] }, { roles: {} }]) {
