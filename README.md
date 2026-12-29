@@ -4,7 +4,7 @@
 
 基于上游 [angel291592/dsh-submodel](https://github.com/angel291592/dsh-submodel)（MIT）独立演进。GitHub 项目名为 **Swarm System**；新独立包名为 `dsh-swarm-system`（`1.0.0-rc.1`，尚未发布至 npm），Cordis 插件 ID 为 `swarm-system`（仅支持与旧 `dsh-submodel` 隔离 profile 共存，不自动迁移或别名旧键）。
 
-**开发预览（未发布）**：统一模型池分为 `edge-fast`、`core-low`、`core-mid`、`core-high`、`edge-rescue` 五档，独立于模型的五档思考强度。内置九个角色；团队卡可预览任务依赖与写域冲突，不会自动派活。首派会检查可核实的额度信号，受保护目标需要显式授权；看护改派不会自动升档或使用救火档。两次确认失败会触发 2-Strike 升级标记，超时或未收到回执不计入。离线验证已通过（L2），**真实宿主设置页与实机会话验收（L3）尚未执行**。下文的两组设置和截图描述现有 npm 版的用法，不是新版界面。
+**开发预览（未发布）**：统一模型池分为 `fast`（速刷）、`work`（主力）、`check`（把关）、`think`（军师）、`rescue`（救火）五档，独立于五档思考强度。内置九个角色；队形卡预览依赖与写域冲突，不启动子代理。首派会检查可核实的额度信号，受保护目标需要显式授权；看护改派不会自动升档或使用救火档。两次确认失败会触发 2-Strike 升级标记，超时或未收到回执不计入。离线验证已通过（L2），**真实宿主设置页与实机会话验收（L3）尚未执行**。下文的两组设置和截图用于说明旧版和 `legacy` 模式，不是统一池界面。
 
 | 你想解决什么 | 可以怎么用 |
 |---|---|
@@ -38,6 +38,7 @@
 
 - [它适合谁](#它适合谁)
 - [安装](#安装)
+- [统一模型池（候选版）](#统一模型池候选版)
 - [配置（选模型即授权）](#配置选模型即授权)
 - [用量提醒与自动换模型](#用量提醒与自动换模型)
 - [它怎么判断该谁干（0.2.0 起按路由）](#它怎么判断该谁干020-起按路由)
@@ -66,7 +67,31 @@ dsh --profile <你的 profile>                            # 2. 启动（装完�
 
 > 如果它帮你在常规任务上省下了 token，欢迎给仓库点一个 star——这是让更多人看到它最直接的方式。
 
+## 统一模型池（候选版）
+
+在「插件 → 派活模型设置」中切换到统一模型池，或在 `swarm-system` 的 profile 配置中设置：
+
+```yaml
+- id: swarm-system
+  config:
+    modelPool:
+      defaultTier: work
+      paidBeforeFallback: false
+      rows:
+        - { provider: your-provider, model: your-model, tier: work }
+    teamCards: defaults
+    effortPolicy:
+      protectedTiers: [rescue]
+```
+
+- **`modelPool`**：缺省为 `legacy`。统一池的每个 `provider:model` 只出现一次；`rows: []` 是有效空池，不会启用旧配置。`defaultTier` 默认 `work`，角色可通过 `defaultTier` 指定自己的档位。切换时从旧执行组导入 `work`，从旧专家组导入 `think`，重复路由以首项为准，旧配置仍保留。检查导入草稿后再保存；损坏配置不会静默回退。
+- **`teamCards`**：`defaults` 显示内置队形，`{ cards: [...] }` 替换为自定义卡片；`{ cards: [] }` 清空。设置页只预览，不派发。卡片格式和模型行字段见[插件详情](docs/plugin-detail.md)。
+- **`effortPolicy.protectedTiers`**：默认 `['rescue']`，与 `protectedEfforts`（默认 `['max']`）是不同的设置。受保护的派发不会自动放行；弹窗确认流程使用一次性 `approvalRef`。自动改派仅在同一模型档内考虑后续候选，不使用受保护目标；备选渠道会收到任务，也可能收费。
+- **宿主授权**：真实派发要求 `hostAuthorization: allowed`；`denied` 或 `unknown` 都不派发。插件里已选模型不等于宿主已授权，保存后请用新会话检查授权。旧插件 `dsh-submodel` 只能在独立 profile 中与本插件共存，不自动迁移旧插件键。要恢复旧路由布局，请显式[回滚到 `legacy`](#回滚)。
+
 ## 配置（选模型即授权）
+
+> 本节双组设置示例适用于 `legacy` 模式；统一池的设置和授权边界见上节。
 
 在 **插件 → 派活模型设置** 里选中的模型，就是派活能用的全部模型：添加或保存时会自动写入宿主「子代理」的允许列表，不需要再单独授权。
 
@@ -183,7 +208,7 @@ DSH 原生 `subagent` 默认只允许子代理沿用父会话的路由；要让�
   调用未点名 `reasoning_effort` 时，按下节的确定性优先级取档位。
   经 `ctx.tools.execute` 发起真正的原生调用，宿主的 allowlist / 预检 / 权限照旧生效。
   启动成功时原样返回 `{kind: 'activation', name}`。`name` 可用于查看或发信。结果由宿主在子任务结束后通知。
-  子代理的 `name` 由插件按**模型 + 渠道**拼成（例如 `deepseek-v4-1-flash-opencode-go2`；点号、空格、括号都会归一成连字符），
+  子代理的 `name` 由插件按**模型 + 渠道**拼成（例如 `your-model-your-provider`；点号、空格、括号都会归一成连字符），
   所以子代理列表的灰色小字里直接看得出是哪个模型、走的哪条渠道。`delegate_task` 不再接受调用方指定名字——
   标题已经说明了这次在干什么，那行留给路由信息。宿主要求同一父会话内子代名字唯一，插件派活前会先读一遍已有子代、
   直接取下一个空号（`-1`、`-2`…），所以同一个模型可以连着派很多个；名字超出宿主 32 位上限时自动让位。
@@ -207,7 +232,7 @@ DSH 原生 `subagent` 默认只允许子代理沿用父会话的路由；要让�
 
 ## 专家角色与 5 档思考强度保护
 
-> 以下为未发布契约（`CHANGELOG.md` 的 `Unreleased`）：已通过离线门禁（L2），**尚未执行真实宿主设置页与实机会话验收（L3）**。
+> 下文保留旧双组行为说明。统一池候选版见[统一模型池](#统一模型池候选版)和[插件详情](docs/plugin-detail.md)，包括模型档位保护与一次性授权。
 
 **专家角色**：内置 9 个默认角色——`planner`、`researcher`、`implementer`、`frontend`、`backend`、`integrator`、`reviewer`、`verifier`、`rescue`。默认**不绑定任何具体模型**（`provider`/`model` 留空），自动按 `defaultGroup` 从对应模型组取首个可用模型。可在设置页自由新增、删除、编辑与上下排序，或一键恢复默认；恢复默认保存为 `'defaults'` 哨兵，不会把内置 9 条展开成用户数组。角色 ID 须匹配 `^[a-z][a-z0-9_-]{0,31}$`，内置 ID 保留；`provider`/`model` 须成对填写且只能绑定已配置的派活模型；附加指令 `promptTemplate` 最长 4000 字。
 
@@ -309,6 +334,10 @@ DSH 原生 `subagent` 默认只允许子代理沿用父会话的路由；要让�
 
 ## 回滚
 
+**只回退模型池**：先备份 `swarm-system` 的配置，显式设置 `modelPool: legacy`，在同一 `config` 块保留或恢复 `modelGroups`，或恢复旧 `executor` / `experts`；保留其他仍需使用的字段。重启 profile 并新开会话，确认旧路由和宿主授权。若要恢复内置卡片，另设 `teamCards: defaults`。
+
+**移除整个插件**：
+
 ```bash
 dsh plugin --profile <你的 profile> remove dsh-swarm-system
 ```
@@ -344,7 +373,7 @@ pwsh scripts/dsh-docker.ps1 verify  # 离线自检：确认插件能在真实 DS
 |---|---|
 | fixture | **235** 条断言，`failed: 0` |
 | Python 驱动 | **9** 个用例 `OK` |
-| 公共 profile 冒烟 | **27** 条断言，`failed: 0` |
+| 公共 profile 冒烟 | **28** 条断言，`failed: 0` |
 | 统一模型池 · MVP / 团队卡 / 适配器 / 机制 / 运行时接入 | **8 / 17 / 27 / 13 / 14** 项，均 `failed: 0` |
 
 设置页与界面相关的隔离 Web 自动验证使用本地模拟模型，覆盖保存与重开、冲突草稿、目录恢复、亮暗主题和键盘操作；连接刷新后的自动恢复、断线与目录请求超时另用 DOM 层验证（jsdom + React 真实渲染 `client.js`，以桩服务代替宿主）覆盖；也检查了官方控制工具和用量看护。真实 Desktop 配置与付费模型的组合未由这些设置页检查验证。兼容性表另记一次经授权的 3 条消息真实模型抽验，仅观察队形自检可见性，不覆盖全部模型或长对话重判质量。队形自检是提示词，不保证模型逐字复述或每次都正确重判。
@@ -370,9 +399,7 @@ pwsh scripts/dsh-docker.ps1 verify  # 离线自检：确认插件能在真实 DS
 
 渠道、模型选择、预算参数和密钥由用户保存在自己的 DSH 配置或凭据存储。公开示例使用占位值。
 推送前核对待发布提交、`npm pack --dry-run` 的文件清单和实际入包内容。将真实渠道与模型映射、
-本机路径、配置备份、凭据和运行记录排除在 Git 和发布包之外。`reference/` 里的本机参考资料和
-`docs/plans/` 里的私有计划、`docs/promotion/` 里的推广方案，以及本机规范 `AGENTS.local.md` /
-`CLAUDE.local.md` 留在本机，不得提交。单独调整个人配置无需为插件发版。
+本机路径、配置备份、凭据和运行记录排除在 Git 和发布包之外。私有参考资料、维护计划、推广方案和本机规范也不得提交。单独调整个人配置无需为插件发版。
 
 ### 发布步骤
 

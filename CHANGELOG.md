@@ -8,6 +8,8 @@
 - Unified five-tier model pool (`fast` / `work` / `check` / `think` / `rescue`), 9 built-in roles with optional `defaultTier`, team card zero-activation previews, four-axis protection, one-shot `approvalRef`, read-only `quota-board` adapter, 2-strike tracker, runtime wiring, and drag-and-drop pool reordering.
 - Updated `scripts/verify-package.mjs` and `.github/workflows/release.yml` pack allowlist from 16 to 22 files (adding the 6 new `lib/*.js` modules) and wired full `npm test` into CI and release workflows.
 - Based on `angel291592/dsh-submodel` (MIT). Separate-profile coexistence only; no automatic import or alias for legacy `submodel` keys.
+- Synchronized the Chinese and English plugin listings and configuration docs with the unified pool. Documented `modelPool` row settings, `teamCards` as zero-activation previews, and `effortPolicy.protectedTiers` (default `['rescue']`), independent of reasoning effort. Unified pool dispatch fails closed if host authorization is denied or unknown; automatic failover does not upgrade model tiers or use protected targets, and a backup provider may charge.
+- Documented legacy configuration precedence and explicit rollback with `modelPool: legacy`. The release candidate is not yet published to npm; live host settings and real conversation acceptance are still pending.
 
 ## Unreleased
 

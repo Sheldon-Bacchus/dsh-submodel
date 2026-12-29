@@ -4,7 +4,7 @@
 
 Based on [angel291592/dsh-submodel](https://github.com/angel291592/dsh-submodel) (MIT). The GitHub project is **Swarm System**; the independent package name is `dsh-swarm-system` (`1.0.0-rc.1`, not yet published to npm), and the Cordis plugin ID is `swarm-system` (separate-profile coexistence with `dsh-submodel` only; no automatic import or legacy key alias).
 
-**Unreleased development preview:** The unified model pool has five tiers — `edge-fast`, `core-low`, `core-mid`, `core-high`, and `edge-rescue` — separate from the five reasoning effort levels. Nine roles are built in. Team cards preview task dependencies and write-scope conflicts without dispatching work. First dispatch checks verified quota signals and needs explicit approval for protected targets. The watchdog does not automatically move up a tier or use rescue. Two confirmed failures set the 2-strike escalation flag; timeouts and missing receipts do not count. Offline verification (L2) passed; **the live host settings page and real conversations have not been tested (L3)**. The two-group settings and screenshots below show the existing npm version, not the new UI.
+**Unreleased development preview:** The unified model pool has five tiers — `fast`, `work`, `check`, `think`, and `rescue` — separate from the five reasoning effort levels. Nine roles are built in. Team cards preview task dependencies and write-scope conflicts without starting agents. First dispatch checks verified quota signals and needs explicit approval for protected targets. The watchdog does not automatically move up a tier or use rescue. Two confirmed failures set the 2-strike escalation flag; timeouts and missing receipts do not count. Offline verification (L2) passed; **the live host settings page and real conversations have not been tested (L3)**. The two-group settings and screenshots below illustrate the old version and `legacy` mode, not the unified pool UI.
 
 | What you need | How to set it up |
 |---|---|
@@ -38,6 +38,7 @@ One-line install: `dsh plugin --profile <your-profile> add dsh-swarm-system`
 
 - [Who it is for](#who-it-is-for)
 - [Install](#install)
+- [Unified model pool (release candidate)](#unified-model-pool-release-candidate)
 - [Configuration (selecting a model authorizes it)](#configuration-selecting-a-model-authorizes-it)
 - [Usage reminders and automatic switching](#usage-reminders-and-automatic-switching)
 - [How it decides who does what (route-based since 0.2.0)](#how-it-decides-who-does-what-route-based-since-020)
@@ -66,7 +67,31 @@ Add your preferred models and backups to **Cost-effective models** or **Expert m
 
 > If it saves you tokens on routine work, a star on the repository is the most direct way to help others find it.
 
+## Unified model pool (release candidate)
+
+Switch to the unified pool under **Plugins → Subagent model settings**, or set it in the `swarm-system` profile config:
+
+```yaml
+- id: swarm-system
+  config:
+    modelPool:
+      defaultTier: work
+      paidBeforeFallback: false
+      rows:
+        - { provider: your-provider, model: your-model, tier: work }
+    teamCards: defaults
+    effortPolicy:
+      protectedTiers: [rescue]
+```
+
+- **`modelPool`:** defaults to `legacy`. Each `provider:model` can occur once in the unified pool; `rows: []` is a valid empty pool and does not enable old settings. `defaultTier` defaults to `work`; roles can set their own `defaultTier`. Switching in settings copies the old execution group to `work` and the expert group to `think`, keeping the first occurrence of duplicate routes and leaving legacy settings intact. Review the imported draft before saving. An invalid pool does not silently fall back.
+- **`teamCards`:** `defaults` shows built-in formations; `{ cards: [...] }` replaces them with custom cards, and `{ cards: [] }` clears them. The settings page previews cards but does not dispatch. See [plugin details](docs/plugin-detail.md) for card and model row fields.
+- **`effortPolicy.protectedTiers`:** defaults to `['rescue']`, separately from `protectedEfforts` (default `['max']`). Protected dispatch is not released automatically; the confirmation dialog uses a single-use `approvalRef`. Automatic failover only considers later candidates in the same model tier and does not use protected targets. The backup provider receives the task and may charge for it.
+- **Host authorization:** actual dispatch requires `hostAuthorization: allowed`; both `denied` and `unknown` block it. Selecting a model in the plugin does not by itself prove host authorization. After saving, check authorization in a new conversation. Run the old `dsh-submodel` only in a separate profile; old plugin keys are not migrated automatically. To restore the older routing layout, explicitly [roll back to `legacy`](#rollback).
+
 ## Configuration (selecting a model authorizes it)
+
+> The two-group examples in this section apply to `legacy` mode. See the unified pool section above for candidate settings and authorization requirements.
 
 The models you select in **Plugins → Subagent model settings** are exactly the models delegation may use: adding or saving them writes the host's Subagent allowlist automatically, so there is no separate authorization step.
 
@@ -200,7 +225,7 @@ Built-in behaviour:
   allowlist, preflight, and permissions still apply. On success it returns the native receipt `{kind: 'activation', name}`.
   Use the name to look up or message the subagent. The runtime delivers a separate completion notice.
   The child's `name` is composed by the plugin from **model + channel** (for example
-  `deepseek-v4-1-flash-opencode-go2`; dots, spaces, and parentheses are normalised to hyphens), so the grey
+  `your-model-your-provider`; dots, spaces, and parentheses are normalised to hyphens), so the grey
   line in the subagent list shows which model and which channel are doing the work. `delegate_task` no longer
   accepts a caller-supplied name — the title already says what the task is, so that line carries routing
   information instead. The host requires unique names among a parent's children, so before each call the plugin
@@ -226,7 +251,7 @@ Two typical calls:
 
 ## Expert roles and 5-tier effort protection
 
-> This is an unreleased contract (`Unreleased` in `CHANGELOG.md`): offline gates pass (L2), but **the real host settings page and live conversation acceptance (L3) have not been executed**.
+> The older two-group behavior is documented below. For the unified pool candidate, including model tier protection and single-use approval, see [Unified model pool](#unified-model-pool-release-candidate) and [plugin details](docs/plugin-detail.md).
 
 **Expert roles**: nine built-in defaults — `planner`, `researcher`, `implementer`, `frontend`, `backend`, `integrator`, `reviewer`, `verifier`, `rescue`. They bind **no concrete model** by default (`provider`/`model` empty) and pick the first available model from their `defaultGroup`. Add, delete, edit and reorder roles freely in settings, or restore the defaults; restoring saves the `'defaults'` sentinel instead of expanding the nine built-ins into a user array. Role ids must match `^[a-z][a-z0-9_-]{0,31}$`, built-in ids are reserved, `provider`/`model` must be supplied as a pair and may only bind models configured for delegation, and `promptTemplate` may hold at most 4000 characters.
 
@@ -330,6 +355,10 @@ Since 1.0.0, releases follow [semantic versioning](https://semver.org/): 1.x kee
 
 ## Rollback
 
+**Roll back only the model pool:** back up the `swarm-system` settings, explicitly set `modelPool: legacy`, and keep or restore `modelGroups` or the old `executor` / `experts` in the same `config` block. Keep any other fields you still need. Restart the profile and open a new conversation to verify routing and host authorization. To restore the built-in cards, set `teamCards: defaults` separately.
+
+**Remove the entire plugin:**
+
 ```bash
 dsh plugin --profile <your-profile> remove dsh-swarm-system
 ```
@@ -366,7 +395,7 @@ Offline verification counts for the development preview (`npm test`; the [CI wor
 |---|---|
 | fixture | **235** assertions, `failed: 0` |
 | Python driver | **9** test cases, `OK` |
-| Public-profile smoke | **27** assertions, `failed: 0` |
+| Public-profile smoke | **28** assertions, `failed: 0` |
 | Unified pool: MVP / team cards / adapters / mechanisms / runtime wiring | **8 / 17 / 27 / 13 / 14** checks, all `failed: 0` |
 
 Isolated Web automated checks for the settings page and UI used local synthetic models. They covered save and reopen, conflicting drafts, model-list recovery, light and dark themes, keyboard interaction, native control tools, and usage monitoring. Connection refreshes without a page reload, offline states and a stalled model-list request were covered separately by a DOM-level check (jsdom + React rendering the real `client.js` against stubbed host services). These settings-page checks did not exercise a personal Desktop profile or paid models. The compatibility table separately records an authorized three-message real-model smoke that only observed the visibility of the team-formation self-check; it does not cover every model or re-evaluation quality in long conversations. The team-formation prompt is guidance, not a guarantee that a model repeats it verbatim or makes the right judgement every time.
@@ -395,9 +424,7 @@ Keep provider and model choices, budget settings, and credentials in the user's 
 credential store. Use placeholders in public examples. Before pushing, review the commits, the
 `npm pack --dry-run` file list, and the contents that will ship. Keep real provider and model mappings,
 local paths, profile backups, credentials, and run records out of Git and the published package.
-Local material in `reference/`, private plans under `docs/plans/`, promotion plans under
-`docs/promotion/`, and local-only spec files such as `AGENTS.local.md` / `CLAUDE.local.md` stay
-on the maintainer's machine and must not be committed.
+Private reference material, maintenance and promotion plans, and local-only spec files must not be committed.
 Changes to a personal profile do not require a package release.
 
 ### Release steps
