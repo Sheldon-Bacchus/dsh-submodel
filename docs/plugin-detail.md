@@ -13,9 +13,11 @@
 - **日常任务降本 · Lower-cost routine work**：测试、检索和资料整理可交给性价比模型；复杂判断和终稿由主模型把关，必要时请专家协助。实际省多少取决于用量、单价和套餐。
 
   Send tests, searches, and source organization to cost-effective models. Keep complex decisions and final drafts with the main model, with expert help when needed. Savings depend on usage, pricing, and plans.
-## 待发布候选配置 · Release candidate configuration
+## 候选版配置 · Release candidate configuration
 
-`1.0.0-rc.1` 尚未发布至 npm；离线门禁已通过，真实宿主设置页与实机会话验收尚未执行。 / `1.0.0-rc.1` is not yet published to npm. Offline checks passed; the live host settings page and real conversations are not yet verified.
+主分支仍处于开发预览阶段（`1.0.0-rc.1`），首个候选版尚未发布到 npm。候选版发布到 `next` 后，用 `dsh plugin --profile "<你的 profile>" add dsh-swarm-system@next` 试装；正式版发布到 `latest` 后，安装时可省略 `@next`。离线门禁已通过，真实宿主设置页与实机会话验收尚未执行。
+
+The main branch is a development preview (`1.0.0-rc.1`), and the first release candidate is not yet on npm. Once it is published under `next`, try it with `dsh plugin --profile "<your-profile>" add dsh-swarm-system@next`. Omit `@next` after a stable version is published under `latest`. Offline checks passed; the live settings page and real conversations are still unverified.
 
 ### `modelPool`：统一模型池 · Unified model pool
 

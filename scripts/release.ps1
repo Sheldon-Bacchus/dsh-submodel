@@ -223,10 +223,22 @@ try {
     if ([string]$manifest.version -ne $Version) {
         throw "package.json 版本是 $($manifest.version)，与已审阅的版本 $Version 不一致；本脚本不修改版本，请先提交正确版本"
     }
-    $changelog = Get-Content -LiteralPath (Join-Path $repoRoot 'CHANGELOG.md') -Raw
-    $changelogPattern = '(?m)^##\s+' + [regex]::Escape($Version) + '(?![0-9A-Za-z.-])'
-    if ([regex]::Matches($changelog, $changelogPattern).Count -ne 1) {
+    $changelogLines = @(Get-Content -LiteralPath (Join-Path $repoRoot 'CHANGELOG.md') -Encoding utf8)
+    $changelogPattern = '^##[ \t]+' + [regex]::Escape($Version) + '(?![0-9A-Za-z.-])'
+    $headings = @(for ($i = 0; $i -lt $changelogLines.Count; $i++) {
+        if ($changelogLines[$i] -cmatch '^##[ \t]+') { $i }
+    })
+    $versionHeadings = @($headings | Where-Object { $changelogLines[$_] -cmatch $changelogPattern })
+    if ($versionHeadings.Count -ne 1) {
         throw "CHANGELOG.md 必须恰好有一处 ## $Version 段"
+    }
+    $start = $versionHeadings[0] + 1
+    $end = $changelogLines.Count
+    foreach ($heading in $headings) {
+        if ($heading -ge $start) { $end = $heading; break }
+    }
+    if ($start -ge $end -or [string]::IsNullOrWhiteSpace(($changelogLines[$start..($end - 1)] -join "`n"))) {
+        throw "CHANGELOG.md 的 $Version 段为空"
     }
     Write-Host "版本 $Version 与 package.json、CHANGELOG.md 一致"
 
@@ -500,7 +512,7 @@ try {
         # npm registry 可用性预检用 npm 自己的网络栈：部分网络到 registry.npmjs.org 的 IPv6
         # 不可达时，PowerShell 的 HttpClient 会一直等到超时，而 npm CLI 会正常回退 IPv4。
         $npmProbe = Invoke-Native -Label "npm view dsh-swarm-system@$Version" -FilePath 'npm' `
-            -Arguments @('view', "dsh-swarm-system@$Version", 'version', '--json') -AllowFailure
+            -Arguments @('view', "dsh-swarm-system@$Version", 'version', '--json', '--registry=https://registry.npmjs.org/') -AllowFailure
         $probeOutput = "$($npmProbe.Stdout)`n$($npmProbe.Stderr)"
         if ($npmProbe.ExitCode -eq 0) {
             throw "npm 版本已存在（npm view 返回了版本），未打标签或推送。"

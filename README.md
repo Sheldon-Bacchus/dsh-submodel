@@ -2,7 +2,7 @@
 
 **DeepSeek Harness（DSH）的子代理路由插件。为可核验的执行、专家审阅和救援任务分别配置模型。**
 
-基于上游 [angel291592/dsh-submodel](https://github.com/angel291592/dsh-submodel)（MIT）独立演进。GitHub 项目名为 **Swarm System**；新独立包名为 `dsh-swarm-system`（`1.0.0-rc.1`，尚未发布至 npm），Cordis 插件 ID 为 `swarm-system`（仅支持与旧 `dsh-submodel` 隔离 profile 共存，不自动迁移或别名旧键）。
+基于上游 [angel291592/dsh-submodel](https://github.com/angel291592/dsh-submodel)（MIT）独立演进。GitHub 项目名为 **Swarm System**；独立包名为 `dsh-swarm-system`，Cordis 插件 ID 为 `swarm-system`（仅支持与旧 `dsh-submodel` 隔离 profile 共存，不自动迁移或别名旧键）。
 
 **开发预览（未发布）**：统一模型池分为 `fast`（速刷）、`work`（主力）、`check`（把关）、`think`（军师）、`rescue`（救火）五档，独立于五档思考强度。内置九个角色；队形卡预览依赖与写域冲突，不启动子代理。首派会检查可核实的额度信号，受保护目标需要显式授权；看护改派不会自动升档或使用救火档。两次确认失败会触发 2-Strike 升级标记，超时或未收到回执不计入。离线验证已通过（L2），**真实宿主设置页与实机会话验收（L3）尚未执行**。下文的两组设置和截图用于说明旧版和 `legacy` 模式，不是统一池界面。
 
@@ -14,9 +14,9 @@
 
 **中文** | [English](README.en.md)
 
-安装只要一行：`dsh plugin --profile <你的 profile> add dsh-swarm-system`
+主分支当前为开发预览（`1.0.0-rc.1`），首个候选版尚未发布到 npm。候选版发布到 `next` 后再按[安装说明](#安装)试装。
 
-![已发布版 dsh-swarm-system：按特长给 DSH 子任务选模型](https://raw.githubusercontent.com/Sheldon-Bacchus/swarm-system/main/assets/hero.svg)
+![Swarm System：按特长给 DSH 子任务选模型](https://raw.githubusercontent.com/Sheldon-Bacchus/swarm-system/main/assets/hero.svg)
 
 [![npm version](https://img.shields.io/npm/v/dsh-swarm-system.svg)](https://www.npmjs.com/package/dsh-swarm-system)
 [![npm downloads](https://img.shields.io/npm/dm/dsh-swarm-system.svg)](https://www.npmjs.com/package/dsh-swarm-system)
@@ -24,7 +24,7 @@
 [![DSH >=0.2.2-rc.5](https://img.shields.io/badge/DSH-0.2.2--rc.5%20%E8%B5%B7-4d6bfe.svg)](#兼容性)
 [![ci](https://github.com/Sheldon-Bacchus/swarm-system/actions/workflows/ci.yml/badge.svg)](https://github.com/Sheldon-Bacchus/swarm-system/actions/workflows/ci.yml)
 
-**1.3.1** · 团队队形自检默认开启：每个新任务先给一行可见自检，随新发现调整分工 · [完整变更](CHANGELOG.md)
+[候选版变更记录](CHANGELOG.md#100-rc1)
 
 ## 它适合谁
 
@@ -41,9 +41,9 @@
 - [统一模型池（候选版）](#统一模型池候选版)
 - [配置（选模型即授权）](#配置选模型即授权)
 - [用量提醒与自动换模型](#用量提醒与自动换模型)
-- [它怎么判断该谁干（0.2.0 起按路由）](#它怎么判断该谁干020-起按路由)
+- [它怎么判断该谁干（按路由）](#它怎么判断该谁干按路由)
 - [专家角色与 5 档思考强度保护](#专家角色与-5-档思考强度保护)
-- [团队队形自检（0.3.0+，默认开启）](#团队队形自检030默认开启)
+- [团队队形自检（默认开启）](#团队队形自检默认开启)
 - [与官方插件的边界](#与官方插件的边界)
 - [兼容性](#兼容性)
 - [故障排查](#故障排查)
@@ -57,11 +57,19 @@
 
 ## 安装
 
+首个候选版发布到 `next` 后试装：
+
 ```bash
-dsh plugin --profile <你的 profile> add dsh-swarm-system   # 1. 安装
-dsh --profile <你的 profile>                            # 2. 启动（装完插件需重启 profile）
-# 3. 打开「插件 → 派活模型设置」。渠道先在 DSH 配好，再在这里选模型。
+dsh plugin --profile "<你的 profile>" add dsh-swarm-system@next
 ```
+
+正式版发布到 `latest` 后，可用不带版本的包名安装：
+
+```bash
+dsh plugin --profile "<你的 profile>" add dsh-swarm-system
+```
+
+安装后，用 `dsh --profile "<你的 profile>"` 重启对应 profile。先在 DSH 配好渠道，再打开「插件 → 派活模型设置」选模型。
 
 把常用模型和备选按顺序放进「性价比模型」或「专家模型」，写好用途备注。想让备选在失败后接手，到 **用量提醒 → 失败后换下一位**，勾选需要接力的组，并把「最多换几次模型」设为大于 0。保存设置并新开会话；选中的模型会自动加入「子代理」允许列表。
 
@@ -158,7 +166,7 @@ DSH 原生 `subagent` 默认只允许子代理沿用父会话的路由；要让�
 | `enabled` | `true` | 总开关；`false` 时只注册一个空段，不装任何工具/guard |
 | `autoConfigure` | `true` | 是否在首次配置时注册 `configure_swarm_system` 向导（顶层主代理且 `executor` 未配置才可见）；关掉后完全手动配置 |
 | `preset` | `standard` | 只对这个 composition 生效 |
-| `teamFit.enabled` | `true` | 团队队形自检段开关（0.3.0+）：默认开启；需总开关 `enabled` 同时为 `true`、并启用官方 Agent Teams；只对目标 preset 的顶层主代理显示，详见下文。显式设为 `false` 可单独回滚 |
+| `teamFit.enabled` | `true` | 团队队形自检段开关：默认开启；需总开关 `enabled` 同时为 `true`、并启用官方 Agent Teams；只对目标 preset 的顶层主代理显示，详见下文。显式设为 `false` 可单独回滚 |
 | `modelGroups` | `legacy`（沿用旧配置） | `executors` 与 `experts` 是两组有序列表，每项 `{provider, model, note?, reasoningEffort?}`。组内不能重复；每个模型都可设默认推理强度：委派未点名档位或自动改派落到该模型时使用，留空交给模型，调用点名的档位优先 |
 | `executor`、`experts` | 未配置 | 仅在未保存两组列表时使用。旧执行模型省略 `reasoningEffort` 时沿用 `max`，设为 `""` 时用模型默认 |
 | `economyRoutes` | `[]` | 额外声明「便宜路由」，每项 `{provider?, model}`：本次请求命中任一项即算 Flash（economize）模式。`provider` 省略时只按 `model` 匹配；**非空时旧的 flash 后缀规则不再生效** |
@@ -185,7 +193,7 @@ DSH 原生 `subagent` 默认只允许子代理沿用父会话的路由；要让�
 
 整组累计用量要求每次请求都提供可核实的样本。某次漏报或报零时，即使稍后请求报告了用量，自动换模型也会停止。已有配置在保存两组模型前保持原行为。保存组列表后请把希望保留的旧备选添加到对应组。一个渠道与模型的组合若同时在两组，显式点名按专家组处理。
 
-## 它怎么判断该谁干（0.2.0 起按路由）
+## 它怎么判断该谁干（按路由）
 
 两种模式，判定只看**本次请求的路由**（`provider` + `model`），不再要求模型名带特定后缀：
 
@@ -228,7 +236,7 @@ DSH 原生 `subagent` 默认只允许子代理沿用父会话的路由；要让�
 
 ![旧版派活示意图：主脑先做团队队形自检（图中固定三行为旧格式），再派子代理执行并把结果汇总成表；截图中的模型名与侧栏已做处理](https://raw.githubusercontent.com/Sheldon-Bacchus/swarm-system/main/assets/screenshot-demo.png)
 
-> 上图为旧版固定三行的派活示意；本包 1.3.1 起的可见自检格式以下文为准。
+> 上图为旧版固定三行的派活示意；当前的一行自检格式以下文为准。
 
 ## 专家角色与 5 档思考强度保护
 
@@ -255,9 +263,9 @@ DSH 原生 `subagent` 默认只允许子代理沿用父会话的路由；要让�
 
 **只读预检与快照漂移**：`previewDelegation` 与派发共用同一套角色解析、路由、配置校验与保护判定，只读返回结果且零激活；它不信任调用方摘要，每次对快照字段复算 `revision`，不符以 `snapshot_invalid` 拒绝。委派读取装载期的 `routingSnapshot`，并在开始派发前与每次调用宿主前复算当前 `revision`；配置变化造成漂移时以 `snapshot_drifted` 零激活停止（不调用宿主）。若宿主提供可选只读 `routeAvailability` 服务，首派（含 boss 模式无角色时从 `executors` 组取首个可用行）与看护改派按分层避让：已核实可用（`verified`）优先于未确认/未知候选（`fallback`），两层皆空时才保留配置原顺序；服务缺失、报错、过期或状态未知时 fail-open 保留原顺序，不新增候选或绕过授权。
 
-## 团队队形自检（0.3.0+，默认开启）
+## 团队队形自检（默认开启）
 
-这是给**启用了 Agent Teams 的用户**的提示词段，本包 1.3.0 起默认开启，1.3.1 起在每个新实际任务开头给出可见的一行自检。它帮助顶层主代理按当前已知事实与剩余工作决定协作方式，不要求首次就猜定全部队形，也不恢复固定三行模板：
+这是给**启用了 Agent Teams 的用户**的提示词段，默认开启，在每个新实际任务开头给出可见的一行自检。它帮助顶层主代理按当前已知事实与剩余工作决定协作方式，不要求首次就猜定全部队形，也不恢复固定三行模板：
 
 - **先报一行，再执行**：每次收到新的实际任务，在首次面向用户的回复开头、执行该任务前，单独输出一行以「队形自检：」开头的说明，用一句话写清当下协作选择和已知依据，例如「队形自检：本轮串行，主要修改同一文件」。问候、致谢和纯闲聊不触发；同一目标的普通跟进、进度查询和重试本身不重复汇报，也不据此重新判断；补充澄清或新发现带来影响剩余工作的实质新事实时，按下面的新事实重判规则处理。同一会话新增的独立实际任务，按新任务再次输出。
 - **信息不足时先了解再决定**：信息充分就直接选串行或并行；需求还模糊、工作量或依赖不清楚，就先做必要的澄清或调查，不猜边界与分工。已经明确相互独立的调查可以直接并行；暂不组建团队不等于禁止并行取证。开场只写已经知道的决定和依据（如「队形自检：先调研再定分工，目前还不清楚改动范围」）；开场不预填负责人、写域和验收方式，真正组建团队并行时再把它们写进共享任务板，串行委派给单个执行档不建任务板。
@@ -268,7 +276,7 @@ DSH 原生 `subagent` 默认只允许子代理沿用父会话的路由；要让�
 - **模型分配沿用本包路由**（见上一节）：普通执行块走 `delegate_task`；独立审查使用全新上下文；升级专家仍按「问题复杂度 / 执行瓶颈」判据，不因审查或风险标签直接跳档。
 
 **前提与开关**：需要同时满足 ① 官方 Agent Teams 已启用；② 本包 `enabled: true`（默认）；
-③ `teamFit.enabled: true`（本包 1.3.0 起默认）。只对目标 `preset`（默认 `standard`）的**顶层主代理**生效；
+③ `teamFit.enabled: true`（默认）。只对目标 `preset`（默认 `standard`）的**顶层主代理**生效；
 子代理与其他 composition 不显示；普通用户 fork 出来的会话（只带 `parentSession`）仍按主脑处理。旧宿主缺少团队策略段排序接口时只跳过本段，不影响其他功能。
 
 如需单独关闭团队队形自检，在 profile 补丁里显式写 `false`：
@@ -297,18 +305,15 @@ DSH 原生 `subagent` 默认只允许子代理沿用父会话的路由；要让�
 
 ## 兼容性
 
-自 1.0.0 起遵循[语义化版本](https://semver.org/lang/zh-CN/)：1.x 内保持已保存的配置和既有用法兼容。
+正式版计划从 `1.0.0` 起遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
-| DSH 版本 | 验证状态 |
+| DSH 版本 | 当前候选版说明 |
 |---|---|
-| `0.2.2-rc.5` | 安装版命令行开启隔离 Web 已验证设置页、派活和控制工具。桌面试装、npm 下载版命令行待验收 |
-| `0.2.3-alpha.2`（桌面 nightly 当时最新） | 已逐项核对本包用到的宿主与浏览器端接口均存在；隔离 CLI 安装并启动 Web 成功。设置页交互与真实派活尚未在 GUI 里实测 |
-| `0.3.0-rc.2` | 按安装版源码逐项对齐并补齐新旧两条兼容分支（section 字段、本步工具可见性、向导门控、嵌套委派、看护改派、设置页模型目录）；离线门禁全绿。真实桌面加载复核见 `0.3.0-rc.3` 行 |
-| `0.3.0-rc.3` | 隔离环境安装真实 `0.3.0-rc.3` 并启动 Web 自检通过：配置合成含本插件、Web 启动提供插件客户端模块、启动日志无插件报错。复核当时运行中的 `0.3.0-rc.3` Desktop 已启用 1.2.3：配置 schema 被识别、设置页挂载点激活，当时会话可见 `delegate_task` 与 `list_subagent_models`。离线门禁全绿；真实模型派活、看护自动改派与设置页保存交互尚未在该版重跑 |
-| `0.3.0-rc.4` | 复核时与 npm 最新 `latest` / `next` 及本机 Desktop 对齐。对 17 个直接相关宿主包做 `rc.3` → `rc.4` 逐文件比对：运行时代码一致，仅 `package.json` 的版本或依赖引用变化，本插件无需新增接口适配。隔离 `verify` 通过：真实 `@deepseek-ai/dsh@0.3.0-rc.4` 环境安装本仓库 1.3.1，配置合成含本插件、版本与源码一致、源码语法检查通过、Web 启动提供插件客户端模块、启动日志无本插件报错。另在隔离 Web 环境用真实对话模型发送 3 条消息：新任务首条可见回复以「队形自检：」开头、同任务追问不重复、同会话新任务再次输出；未覆盖所有模型与长对话中的重判质量。离线门禁全绿。 |
-| `0.3.0-rc.5`（当前默认测试版本） | 与 npm `next` 及本机 Desktop 对齐（复核时 npm `latest` 仍为 `0.3.0-rc.4`）。对 npm 安装的 rc.4 宿主（388 个 `@deepseek-ai/*` 包）与本机 rc.5 安装包（391 个，额外 3 个仅桌面端包）逐文件比对：本插件调用的宿主服务、工具、子代理与设置接口运行时代码一致；`dsh-client-ui-plugin-manager`、`dsh-client-remote-connection` 仅 CSS 类名哈希轮换；其余差异为版本号或构建号、pwsh 参数声明、终端卡片对后台任务标记的识别及无关可选功能，不需要新增接口适配。隔离 `verify` 通过：真实 `@deepseek-ai/dsh@0.3.0-rc.5` 环境安装本仓库 1.3.1，配置合成含本插件、版本与源码一致、源码语法检查通过、Web 启动提供客户端模块、启动日志无本插件报错。离线门禁全绿（fixture 180、smoke 10、Python 7）。复核时运行中的 rc.5 Desktop 已启用 `dsh-swarm-system@1.3.1`，当前会话可见 `delegate_task` 与 `list_subagent_models`。真实模型派活、看护自动改派与设置页保存交互未在 rc.5 重跑。 |
-| `>0.2.2-rc.5` 的其他版本（含 0.3.x 及以后） | 声明兼容且**不设上限**，新版本默认放行、安装；未逐版验证，若日后宿主接口有破坏性变更再按实测收紧 |
-| `0.2.2-rc.1`–`rc.4` | 低于最低支持版本：可安装 `dsh-swarm-system@0.3.0`，或升级 DSH |
+| `>=0.2.2-rc.5` | 声明的宿主版本范围不设上限；这不代表已逐版实测 |
+| `0.3.0-rc.5` | 隔离 Docker 环境的默认宿主版本；当前候选版的真实设置页与会话验收仍待执行 |
+| `<0.2.2-rc.5` | 低于声明的最低宿主版本，请先升级 DSH |
+
+旧版发布记录和兼容经验请参阅上游 [angel291592/dsh-submodel](https://github.com/angel291592/dsh-submodel)（MIT）；它们不是 `dsh-swarm-system` 的发布或验收记录。
 
 ## 故障排查
 
@@ -403,7 +408,7 @@ pwsh scripts/dsh-docker.ps1 verify  # 离线自检：确认插件能在真实 DS
 
 ### 发布步骤
 
-发布走 GitHub Actions + npm **Trusted Publishing（OIDC）**，本机与仓库都不保存 npm 令牌：
+正式版走 GitHub Actions + npm **Trusted Publishing（OIDC）**，本机与仓库都不保存 npm 令牌。候选版先完成同样的候选包核验，再由维护者另行用 `--tag next` 发布；不要用 `-Publish` 触发默认渠道。
 
 1. 审阅 `package.json` 的版本和 [CHANGELOG.md](CHANGELOG.md) 的对应条目。运行 `pwsh scripts/release.ps1 <版本> -FromIndex`，从暂存内容生成**仅本地**的候选包。脚本不改版本、不提交、不打标签。
 2. 核对包文件清单、`tarball-sha256`（整个压缩包）和 `pack-content-sha256`（每个文件的内容），在隔离环境和有回退准备的桌面环境试装同一候选包。

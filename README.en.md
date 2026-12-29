@@ -2,7 +2,7 @@
 
 **Subagent routing for DeepSeek Harness (DSH). Set different models for checkable work, expert review, and rescue.**
 
-Based on [angel291592/dsh-submodel](https://github.com/angel291592/dsh-submodel) (MIT). The GitHub project is **Swarm System**; the independent package name is `dsh-swarm-system` (`1.0.0-rc.1`, not yet published to npm), and the Cordis plugin ID is `swarm-system` (separate-profile coexistence with `dsh-submodel` only; no automatic import or legacy key alias).
+Based on [angel291592/dsh-submodel](https://github.com/angel291592/dsh-submodel) (MIT). The GitHub project is **Swarm System**; the independent package name is `dsh-swarm-system`, and the Cordis plugin ID is `swarm-system` (separate-profile coexistence with `dsh-submodel` only; no automatic import or legacy key alias).
 
 **Unreleased development preview:** The unified model pool has five tiers — `fast`, `work`, `check`, `think`, and `rescue` — separate from the five reasoning effort levels. Nine roles are built in. Team cards preview task dependencies and write-scope conflicts without starting agents. First dispatch checks verified quota signals and needs explicit approval for protected targets. The watchdog does not automatically move up a tier or use rescue. Two confirmed failures set the 2-strike escalation flag; timeouts and missing receipts do not count. Offline verification (L2) passed; **the live host settings page and real conversations have not been tested (L3)**. The two-group settings and screenshots below illustrate the old version and `legacy` mode, not the unified pool UI.
 
@@ -14,9 +14,9 @@ Based on [angel291592/dsh-submodel](https://github.com/angel291592/dsh-submodel)
 
 [中文](README.md) | **English**
 
-One-line install: `dsh plugin --profile <your-profile> add dsh-swarm-system`
+The main branch is a development preview (`1.0.0-rc.1`). The first release candidate is not yet on npm. See [Install](#install) once it is published under `next`.
 
-![Released dsh-swarm-system: pick DSH subagent models by strength](https://raw.githubusercontent.com/Sheldon-Bacchus/swarm-system/main/assets/hero.svg)
+![Swarm System: pick DSH subagent models by strength](https://raw.githubusercontent.com/Sheldon-Bacchus/swarm-system/main/assets/hero.svg)
 
 [![npm version](https://img.shields.io/npm/v/dsh-swarm-system.svg)](https://www.npmjs.com/package/dsh-swarm-system)
 [![npm downloads](https://img.shields.io/npm/dm/dsh-swarm-system.svg)](https://www.npmjs.com/package/dsh-swarm-system)
@@ -24,7 +24,7 @@ One-line install: `dsh plugin --profile <your-profile> add dsh-swarm-system`
 [![DSH >=0.2.2-rc.5](https://img.shields.io/badge/DSH-0.2.2--rc.5%20or%20later-4d6bfe.svg)](#compatibility)
 [![ci](https://github.com/Sheldon-Bacchus/swarm-system/actions/workflows/ci.yml/badge.svg)](https://github.com/Sheldon-Bacchus/swarm-system/actions/workflows/ci.yml)
 
-**1.3.1** · Team formation self-check on by default: one visible line per new task, adjusted as new findings change the work · [full changelog](CHANGELOG.md)
+[Release candidate changelog](CHANGELOG.md#100-rc1)
 
 ## Who it is for
 
@@ -41,9 +41,9 @@ One-line install: `dsh plugin --profile <your-profile> add dsh-swarm-system`
 - [Unified model pool (release candidate)](#unified-model-pool-release-candidate)
 - [Configuration (selecting a model authorizes it)](#configuration-selecting-a-model-authorizes-it)
 - [Usage reminders and automatic switching](#usage-reminders-and-automatic-switching)
-- [How it decides who does what (route-based since 0.2.0)](#how-it-decides-who-does-what-route-based-since-020)
+- [How it decides who does what (route-based)](#how-it-decides-who-does-what-route-based)
 - [Expert roles and 5-tier effort protection](#expert-roles-and-5-tier-effort-protection)
-- [Team formation self-check (0.3.0+, on by default)](#team-formation-self-check-030-on-by-default)
+- [Team formation self-check (on by default)](#team-formation-self-check-on-by-default)
 - [Relationship to the official plugins](#relationship-to-the-official-plugins)
 - [Compatibility](#compatibility)
 - [Troubleshooting](#troubleshooting)
@@ -57,11 +57,19 @@ One-line install: `dsh plugin --profile <your-profile> add dsh-swarm-system`
 
 ## Install
 
+Once the first release candidate is published under `next`, install it with:
+
 ```bash
-dsh plugin --profile <your-profile> add dsh-swarm-system   # 1. install
-dsh --profile <your-profile>                           # 2. start (restart the profile after adding)
-# 3. Open Plugins → Subagent model settings. Set up your providers in DSH first.
+dsh plugin --profile "<your-profile>" add dsh-swarm-system@next
 ```
+
+Once a stable version is published under `latest`, install it without specifying a version:
+
+```bash
+dsh plugin --profile "<your-profile>" add dsh-swarm-system
+```
+
+After installing, restart the profile with `dsh --profile "<your-profile>"`. Set up your providers in DSH first, then open **Plugins → Subagent model settings**.
 
 Add your preferred models and backups to **Cost-effective models** or **Expert models**, order them, and add purpose notes. To let a backup take over after a failure, go to **Usage reminders → Switch models after failure**, select the group and set **Maximum number of model switches** above 0. Save and start a new conversation. Selected models are added to the Subagent allowlist automatically.
 
@@ -164,7 +172,7 @@ Full field reference:
 | `enabled` | `true` | Master switch; when `false`, only an empty prompt section is registered and no tools/guards are installed |
 | `autoConfigure` | `true` | Whether to register the `configure_swarm_system` wizard for first-run setup (visible only for a top-level agent whose `executor` is not configured); turn it off to configure everything manually |
 | `preset` | `standard` | Only applies to that composition |
-| `teamFit.enabled` | `true` | Team formation self-check section (0.3.0+): on by default; needs the master `enabled` switch to be `true` as well, plus the official Agent Teams plugin; visible only to the top-level main model of the target preset — see below. Set it explicitly to `false` to turn off only this section |
+| `teamFit.enabled` | `true` | Team formation self-check section: on by default; needs the master `enabled` switch to be `true` as well, plus the official Agent Teams plugin; visible only to the top-level main model of the target preset — see below. Set it explicitly to `false` to turn off only this section |
 | `modelGroups` | `legacy` (use previous settings) | Ordered `executors` and `experts` lists. Each entry is `{provider, model, note?, reasoningEffort?}`. Pairs may not repeat within a group. Every model can have a default reasoning effort: it applies when a delegation names no effort and when switching lands on that model; empty leaves it to the model, and an effort named in the call wins |
 | `executor`, `experts` | Unset | Used only before saving the group lists. Omitting the old executor's `reasoningEffort` keeps `max`; `""` leaves it to the model |
 | `economyRoutes` | `[]` | Extra cost-effective routes, each `{provider?, model}`. Omit `provider` to match on `model` alone. When non-empty, the legacy `flash` suffix rule no longer applies |
@@ -191,7 +199,7 @@ Full field reference:
 
 Each request needs a verifiable usage sample for automatic switching. A later report cannot fill in an earlier missing or zero sample. Existing settings keep their behavior until you save the groups. To carry forward old backup models, add them to the relevant group. If a provider/model pair is in both groups, naming it explicitly uses the expert group.
 
-## How it decides who does what (route-based since 0.2.0)
+## How it decides who does what (route-based)
 
 There are two modes, and the decision looks only at the **route of the current request** (`provider` +
 `model`) — no model-name suffix is required:
@@ -247,7 +255,7 @@ Two typical calls:
 
 ![Older delegation example: the main model runs the team formation self-check (the three fixed lines shown are the legacy format), delegates the work, and folds the subagent's findings into a table; model names and the sidebar are masked](https://raw.githubusercontent.com/Sheldon-Bacchus/swarm-system/main/assets/screenshot-demo.png)
 
-> The image above illustrates the legacy three-line format; the visible self-check format since 1.3.1 is defined below.
+> The image above illustrates the legacy three-line format; the current one-line self-check format is defined below.
 
 ## Expert roles and 5-tier effort protection
 
@@ -274,9 +282,9 @@ Protection takes the strictest of three axes — model (the route's configured t
 
 **Read-only preview and snapshot drift**: `previewDelegation` shares the same role resolution, routing, configuration checks and protection decision as dispatch, and returns the result read-only with zero activation; it does not trust caller-supplied digests and recomputes `revision` from the snapshot fields every time, rejecting a mismatch with `snapshot_invalid`. Delegation reads the load-time `routingSnapshot` and recomputes the current `revision` before dispatch starts and before every host call; if configuration changes cause drift, it stops with `snapshot_drifted` and zero activation (without calling the host). When the host provides the optional read-only `routeAvailability` service, first dispatch (including boss-mode dispatch without a role, which picks the first available row in the `executors` group) and watchdog re-dispatch use layered avoidance: confirmed-available (`verified`) candidates come before unconfirmed/unknown (`fallback`) ones, and only when both layers are empty is the configured order kept; a missing, failing, stale or unknown service fails open to the original order without adding candidates or bypassing authorization.
 
-## Team formation self-check (0.3.0+, on by default)
+## Team formation self-check (on by default)
 
-This prompt section is for users who have **Agent Teams enabled**, and it is on by default since 1.3.0. Since 1.3.1 it restores a single visible self-check line at the start of every new real task. It helps the top-level main model choose how to collaborate from the current facts and the work that remains. It no longer expects the first decision to fix the whole plan, and it does not bring back the fixed three-line opening.
+This prompt section is for users who have **Agent Teams enabled**, and is on by default. It shows a single visible self-check line at the start of every new real task. It helps the top-level main model choose how to collaborate from the current facts and the work that remains. It no longer expects the first decision to fix the whole plan, and it does not bring back the fixed three-line opening.
 
 - **One visible line first**: for every new real task, before starting work or calling tools, start the first user-facing reply with a single line beginning `队形自检：` (the fixed visible marker), stating the current collaboration choice and known basis in one sentence, for example `队形自检：本轮串行，主要修改同一文件`. Greetings, thanks and pure small talk do not trigger it. Ordinary follow-ups, progress questions and retries for the same goal do not repeat the report or cause a re-evaluation by themselves; if a clarification or new finding brings a material fact about the remaining work, the re-evaluation rule below applies. A new independent real task in the same session gets its own line.
 - **Understand before deciding when information is missing**: choose serial or parallel directly when the facts are sufficient. If the request is still vague or the scope and dependencies are unclear, clarify or investigate first instead of guessing boundaries or assignments. Clearly independent investigations may run in parallel directly; not forming a team yet does not forbid parallel evidence gathering. In the opening, state only the decision and basis already known (for example `队形自检：先调研再定分工，目前还不清楚改动范围`). The opening does not pre-fill owners, write scopes or acceptance methods; when a team is actually formed for parallel work, those go on the shared task board (serial delegation to a single executor does not need a task board).
@@ -287,7 +295,7 @@ This prompt section is for users who have **Agent Teams enabled**, and it is on 
 - Model assignment reuses this package's routing (see the previous section): execution blocks go through `delegate_task`, independent reviews use a fresh context, and escalation still follows "problem complexity / execution bottleneck" rather than a review or risk label alone.
 
 Requirements: (1) the official Agent Teams plugin is enabled; (2) this package's `enabled: true` (default);
-(3) `teamFit.enabled: true` (default since 1.3.0). It only applies to the **top-level main model** of the target
+(3) `teamFit.enabled: true` (default). It only applies to the **top-level main model** of the target
 `preset` (default `standard`); subagents and other compositions do not show it, while a normal user fork
 (which merely carries `parentSession`) still counts as the main model. On older hosts without the team-policy
 ordering API, only this section is skipped; other features keep working.
@@ -318,18 +326,15 @@ To turn off only the team formation self-check, set `false` explicitly in the pr
 
 ## Compatibility
 
-Since 1.0.0, releases follow [semantic versioning](https://semver.org/): 1.x keeps saved configuration and existing workflows compatible.
+Stable releases will follow [semantic versioning](https://semver.org/), starting with `1.0.0`.
 
-| DSH version | Verification |
+| DSH version | Current release candidate |
 |---|---|
-| `0.2.2-rc.5` | An isolated Web instance started with the installed CLI verified settings, delegation, and control tools. Desktop trial and the npm-distributed CLI remain to be verified |
-| `0.2.3-alpha.2` (latest desktop nightly at the time) | Every host and browser-side interface this package uses was checked against it; the isolated CLI installed the candidate and started the Web surface. The settings page and real delegation have not been exercised in a GUI |
-| `0.3.0-rc.2` | Aligned item by item against the installed release source with compatibility branches for old and new hosts (section fields, per-step tool visibility, wizard gating, nested delegation, watchdog failover, settings model catalog); offline gates pass. For desktop loading, see the verification on the later patch in the `0.3.0-rc.3` row |
-| `0.3.0-rc.3` | An isolated check installed the real `0.3.0-rc.3` host and booted Web successfully: the composed config included this plugin, the Web host served the plugin's client module, and the boot log had no plugin errors. At review time the running `0.3.0-rc.3` Desktop had 1.2.3 enabled: its config schema was recognized, the settings-page slot was active, and `delegate_task` and `list_subagent_models` were available in that session. Offline gates passed; model-consuming delegation, watchdog automatic failover and settings-page save interactions were not re-run on that release |
-| `0.3.0-rc.4` | At review time aligned with npm `latest` / `next` and the local Desktop. A file-by-file comparison of the 17 directly relevant host packages across `rc.3` → `rc.4` found identical runtime code; only versions or dependency references in `package.json` changed, so this plugin needs no new interface adaptation. An isolated `verify` passed: the real `@deepseek-ai/dsh@0.3.0-rc.4` host installed this repository's 1.3.1, the composed config included the plugin, the installed version matched the source, source syntax checks passed, Web served the plugin's client module, and boot logged no plugin errors. A separate isolated Web smoke sent three messages to a real conversational model: the first visible reply to a new task started with the visible self-check line, a same-task follow-up did not repeat it, and a new task in the same session emitted it again. This does not cover every model or re-evaluation after new facts in long conversations. Offline gates pass |
-| `0.3.0-rc.5` (current default test version) | Aligned with npm `next` and the local Desktop (at review time npm `latest` was still `0.3.0-rc.4`). A file-by-file comparison of the npm-installed rc.4 host (388 `@deepseek-ai/*` packages) with the local rc.5 installation (391 packages, including 3 desktop-only packages) found the host services, tools, subagent, and settings interfaces called by this plugin unchanged at runtime; `dsh-client-ui-plugin-manager` and `dsh-client-remote-connection` differed only in CSS class-name hashes. The remaining differences were version or build identifiers, the pwsh parameter declaration, shell-card detection of background-job markers, and unrelated optional features, so no new interface adaptation is needed. An isolated `verify` passed: the real `@deepseek-ai/dsh@0.3.0-rc.5` host installed this repository's 1.3.1, the composed config included the plugin, the installed version matched the source, source syntax checks passed, Web served the plugin's client module, and boot logged no plugin errors. Offline gates pass (fixture 180, smoke 10, Python 7). At review time the running rc.5 Desktop had `dsh-swarm-system@1.3.1` enabled, and the current session exposed `delegate_task` and `list_subagent_models`. Model-consuming delegation, watchdog automatic failover and settings-page save interactions were not re-run on rc.5. |
-| Other versions above `0.2.2-rc.5` (including 0.3.x and later) | Declared compatible with **no upper bound**; newer releases are allowed and install by default. Not verified release by release; tighten only if a host interface actually breaks |
-| `0.2.2-rc.1`–`rc.4` | Below the minimum: install `dsh-swarm-system@0.3.0` for these hosts, or upgrade DSH |
+| `>=0.2.2-rc.5` | The declared host range has no upper bound; not every version has been tested |
+| `0.3.0-rc.5` | Default host version in the isolated Docker setup; live settings and conversations still need testing for this candidate |
+| `<0.2.2-rc.5` | Below the declared minimum host version; upgrade DSH first |
+
+See upstream [angel291592/dsh-submodel](https://github.com/angel291592/dsh-submodel) (MIT) for earlier releases and compatibility notes. They are not release or verification records for `dsh-swarm-system`.
 
 ## Troubleshooting
 
@@ -429,8 +434,7 @@ Changes to a personal profile do not require a package release.
 
 ### Release steps
 
-Releases go through GitHub Actions + npm **Trusted Publishing (OIDC)**; no npm token is stored on this
-machine or in the repository:
+Stable releases use GitHub Actions + npm **Trusted Publishing (OIDC)**; no npm token is stored locally or in the repository. For a release candidate, have a maintainer follow the same candidate checks, then publish separately with `--tag next`. Do not use `-Publish` to trigger the default channel.
 
 1. Review the version in `package.json` and its [changelog](CHANGELOG.md) entry. Run `pwsh scripts/release.ps1 <version> -FromIndex` to prepare a **local-only** candidate from staged files. The script does not bump the version, commit, or tag.
 2. Review the archive's contents, its `tarball-sha256` (the whole archive), and its `pack-content-sha256` (the files inside). Try that candidate in an isolated profile and in a Desktop trial with rollback prepared.
