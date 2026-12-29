@@ -88,6 +88,7 @@ window.__ModuleLoader__.load({
         conflict: 'Settings changed elsewhere. Choose “Load saved settings and review draft”, then save.',
         retain: 'Load saved settings and review draft', review: 'Saved settings reloaded. Review the draft before saving again.',
         reviewOverlap: 'The same settings changed elsewhere. Saving will replace those changes with the draft shown here.',
+        poolReviewConflict: 'The model pool also changed elsewhere. Saving is blocked to protect the saved pool. Discard the draft to start from the saved settings.',
         noChanges: 'The latest settings already match your draft.',
         discard: 'Discard draft', save: 'Save settings',
         authorization: 'Allow models separately under Plugins → Subagent. Authorization applies to new conversations.',
@@ -206,6 +207,7 @@ window.__ModuleLoader__.load({
         teamCardsDefaults: 'Default presets', teamCardsCustom: 'Custom cards', teamCardsBuiltIn: 'Built-in',
         cardMode: 'Mode', cardModeSerial: 'Serial', cardModePartialParallel: 'Partial parallel', cardModeParallel: 'Parallel',
         cardSlots: 'Role slots', cardSlotCount: 'Count', cardSlotRange: 'Min {min} · Max {max}',
+        cardSlotRole: 'Role: {role}', cardSlotMissingRole: 'Cannot run: role is not configured',
         cardSlotWhenAlways: 'Always', cardSlotWhenBlocked: 'Only when blocked and authorized',
         cardReadOnly: 'Read-only', cardBlockedBy: 'After: {slots}', cardTier: 'Tier', cardNoSlots: 'No role slots defined.',
         cardWriteScopes: 'Write scopes',
@@ -245,6 +247,7 @@ window.__ModuleLoader__.load({
         conflict: '设置已在别处更新。点「读取最新设置并核对草稿」，核对后再保存。',
         retain: '读取最新设置并核对草稿', review: '已读到最新设置。请核对草稿后再保存。',
         reviewOverlap: '你编辑的设置在别处也改过。保存会用当前草稿覆盖这部分修改。',
+        poolReviewConflict: '模型池在别处也有修改。为保留已保存的模型池，当前无法保存。请放弃草稿，再从已保存的设置开始编辑。',
         noChanges: '最新设置已和草稿一致。',
         discard: '放弃草稿', save: '保存设置',
         authorization: '请在插件里的「子代理」设置允许模型。授权对新会话生效。',
@@ -363,6 +366,7 @@ window.__ModuleLoader__.load({
         teamCardsDefaults: '内置默认', teamCardsCustom: '自定义卡片', teamCardsBuiltIn: '内置',
         cardMode: '模式', cardModeSerial: '串行', cardModePartialParallel: '部分并行', cardModeParallel: '并行',
         cardSlots: '角色槽位', cardSlotCount: '数量', cardSlotRange: '最少 {min} · 最多 {max}',
+        cardSlotRole: '角色：{role}', cardSlotMissingRole: '不可执行：未配置此角色',
         cardSlotWhenAlways: '始终', cardSlotWhenBlocked: '仅卡死并获授权后',
         cardReadOnly: '只读', cardBlockedBy: '依赖：{slots}', cardTier: '档位', cardNoSlots: '未定义角色槽位。',
         cardWriteScopes: '写域',
@@ -579,7 +583,7 @@ window.__ModuleLoader__.load({
     const modeFields = { off: [], notify: ['warnTokens'], stop: ['warnTokens', 'graceMs'], retry: ['warnTokens', 'maxRetries'] };
     const modeLabels = { off: 'off', notify: 'notify', stop: 'stop', retry: 'retryMode' };
     const statusTones = {
-      saved: 'success', pending: 'attention', review: 'attention', reviewOverlap: 'warning', conflict: 'warning',
+      saved: 'success', pending: 'attention', review: 'attention', reviewOverlap: 'warning', conflict: 'warning', poolReviewConflict: 'warning',
       reconnect: 'warning', offline: 'warning', saveFailed: 'danger', invalid: 'danger', transport: 'danger', loadFailed: 'danger',
       grantFailed: 'danger',
     };
@@ -1082,10 +1086,16 @@ window.__ModuleLoader__.load({
         updateRows(nextRows);
         const remaining = nextRows.filter(row => groupKeyOf(row) === key).length;
         requestAnimationFrame(() => {
-          const selector = remaining > 0
-            ? `[data-swarm-system-pool-tier="${key}"] [data-swarm-system-pool-remove="${Math.min(tierIndex, remaining - 1)}"]`
-            : `[data-swarm-system-pool-add="${key}"]`;
-          rootRef.current?.querySelector(selector)?.focus();
+          const root = rootRef.current;
+          if (!root) return;
+          if (remaining > 0) {
+            root.querySelector(`[data-swarm-system-pool-tier="${key}"] [data-swarm-system-pool-remove="${Math.min(tierIndex, remaining - 1)}"]`)?.focus();
+            return;
+          }
+          const picker = root.querySelector(`[data-swarm-system-pool-add="${key}"]`);
+          if (picker && !picker.disabled) picker.focus();
+          else (root.querySelector(`[data-swarm-system-pool-tier-group="${key}"] h5`)
+            ?? root.querySelector('.swarm-system-group-head h5'))?.focus();
         });
       };
       const fieldError = (message, id) => message ? element('p', { className: 'swarm-system-field-error', id, role: 'alert' }, translate(message)) : null;
@@ -1222,7 +1232,7 @@ window.__ModuleLoader__.load({
         const help = key === 'invalid' ? translate('poolRowInvalid') : translate(`${modelTierKey(key)}Help`);
         return element('div', { className: 'swarm-system-tier-group', key, 'data-swarm-system-pool-tier-group': key },
           element('div', { className: 'swarm-system-tier-head' },
-            element('h5', null, title),
+            element('h5', { tabIndex: -1 }, title),
             key === 'invalid' ? null : element('span', { className: 'swarm-system-chip' }, translate('poolRowCount', { count: entries.length }))),
           text(`${key}-help`, help),
           entries.length
@@ -1234,7 +1244,7 @@ window.__ModuleLoader__.load({
       const edgeCount = rows.filter(row => UI_EDGE_MODEL_TIERS.includes(row.tier)).length;
       const hasErrors = !state.valid;
       return element('div', { ref: rootRef, className: 'swarm-system-group', 'data-swarm-system-pool': '' },
-        element('div', { className: 'swarm-system-group-head' }, element('h5', null, translate('modelPool')),
+        element('div', { className: 'swarm-system-group-head' }, element('h5', { tabIndex: -1 }, translate('modelPool')),
           text('pool-help', translate('modelPoolHelp'))),
         hasErrors ? element('p', { className: 'swarm-system-callout', 'data-tone': 'danger', 'data-swarm-system-pool-errors': '', role: 'alert' }, translate('poolInvalid')) : null,
         element('div', { className: 'swarm-system-choice-fields' },
@@ -1635,8 +1645,8 @@ window.__ModuleLoader__.load({
         if (!isRoleObject(slot)) return element('li', { key: `slot-${index}`, className: 'swarm-system-card-slot swarm-system-muted' }, translate('cardNoSlots'));
         const roleId = textOf(slot.role);
         const role = roleOf(roleId);
-        const tier = roleTierOf(roleId, roles);
-        const isProtected = role?.protected === true || roleId === 'rescue' || protectedTiers.includes(tier);
+        const tier = role ? roleTierOf(roleId, roles) : undefined;
+        const isProtected = role && (role.protected === true || roleId === 'rescue' || protectedTiers.includes(tier));
         const scopes = Array.isArray(slot.writeScopes) ? slot.writeScopes.filter(scope => typeof scope === 'string') : [];
         const blockedBy = Array.isArray(slot.blockedBy) ? slot.blockedBy.filter(item => typeof item === 'string') : [];
         const count = typeof slot.count === 'number' && Number.isFinite(slot.count) ? slot.count : 1;
@@ -1646,15 +1656,16 @@ window.__ModuleLoader__.load({
           max: typeof slot.maxCount === 'number' ? slot.maxCount : count,
         }) : '';
         return element('li', { key: `slot-${textOf(slot.slotId) || index}-${index}`, className: 'swarm-system-card-slot',
-          'data-swarm-system-card-slot': textOf(slot.slotId) || `slot-${index}` },
+          'data-swarm-system-card-slot': textOf(slot.slotId) || `slot-${index}`, 'aria-disabled': role ? undefined : true },
           element('div', { className: 'swarm-system-card-slot-head' },
             element('strong', null, textOf(slot.slotId) || `slot-${index}`),
-            element('span', { className: 'swarm-system-muted' }, `role: ${roleId || '—'}`),
+            element('span', { className: 'swarm-system-muted' }, translate('cardSlotRole', { role: roleId || '—' })),
+            role ? null : element('span', { className: 'swarm-system-chip', 'data-tone': 'warning' }, translate('cardSlotMissingRole')),
             isProtected ? element('span', { className: 'swarm-system-chip', 'data-tone': 'accent' }, translate('protectedTag')) : null),
           element('p', { className: 'swarm-system-muted' },
             `${translate('cardSlotCount')}: ${count}${range ? ` · ${range}` : ''} · ${translate(slot.when === 'blocked_and_authorized' ? 'cardSlotWhenBlocked' : 'cardSlotWhenAlways')}`),
-          element('p', { className: 'swarm-system-muted' },
-            `${translate('cardTier')}: ${translate(modelTierKey(tier))}${isProtected ? ` · ${translate('protectedTag')}` : ''}`),
+          role ? element('p', { className: 'swarm-system-muted' },
+            `${translate('cardTier')}: ${translate(modelTierKey(tier))}${isProtected ? ` · ${translate('protectedTag')}` : ''}`) : null,
           blockedBy.length ? element('p', { className: 'swarm-system-muted' }, translate('cardBlockedBy', { slots: blockedBy.join(', ') })) : null,
           scopes.length ? element('p', { className: 'swarm-system-muted' }, `${translate('cardWriteScopes')}: ${scopes.join(', ')}`) : null);
       };
@@ -1866,15 +1877,24 @@ window.__ModuleLoader__.load({
           setDraft(old => {
             const base = old ?? { revision: saved.revision, epoch, source: saved.value, changes: {} };
             const changes = { ...base.changes };
-            if (equal(value, base.source[field])) delete changes[field];
-            else changes[field] = structuredClone(value);
-            return Object.keys(changes).length > 0 ? { ...base, changes } : null;
+            let poolBase = base.poolBase;
+            const editingPool = field === 'modelPool';
+            // Other edits may predate this pool edit. Compare against the pool shown to the user.
+            if (editingPool && !Object.hasOwn(changes, field)) poolBase = structuredClone(settings.modelPool);
+            const unchanged = editingPool
+              ? equal(normalizeField(field, value), normalizeField(field, poolBase))
+              : equal(value, base.source[field]);
+            if (unchanged) {
+              delete changes[field];
+              if (editingPool) poolBase = undefined;
+            } else changes[field] = structuredClone(value);
+            return Object.keys(changes).length > 0 ? { ...base, changes, poolBase } : null;
           });
         }
 
         function review() {
           const current = snapshotSource.read();
-          if (draft === null || !isReady(current) || !current.writable) return;
+          if (draft === null || busy.current || !isReady(current) || !current.writable) return;
           grantGuard.current?.invalidate();
           const changes = { ...draft.changes };
           let overlap = false;
@@ -1890,41 +1910,16 @@ window.__ModuleLoader__.load({
             if (equal(draftGroups, current.value.modelGroups)) delete changes.modelGroups;
           }
           if (Object.hasOwn(changes, 'modelPool')) {
-            const previous = draft.source.modelPool;
-            const remote = current.value.modelPool;
-            const local = changes.modelPool;
-            if (equal(normalizeField('modelPool', local), normalizeField('modelPool', previous))
-              || equal(normalizeField('modelPool', local), normalizeField('modelPool', remote))) {
+            const previous = normalizeField('modelPool', draft.poolBase);
+            const remote = normalizeField('modelPool', current.value.modelPool);
+            const local = normalizeField('modelPool', changes.modelPool);
+            if (equal(local, previous) || equal(local, remote)) {
               delete changes.modelPool;
-            } else {
-              const sourceState = poolState(previous);
-              const remoteState = poolState(remote);
-              const localState = poolState(local);
-              if (localState.mode === 'pool' && !localState.valid) {
-                overlap = true;
-              } else if (sourceState.mode === 'pool' && remoteState.mode === 'pool' && localState.mode === 'pool') {
-                // Whole-value merge of the pool: a route may belong to one tier only. If the remote moved or
-                // added a route and the local side also changed that route's tier or removed it, keep local and warn.
-                const sourceRows = new Map(sourceState.pool.rows.map(row => [keyOf(row), row]));
-                const remoteRows = new Map(remoteState.pool.rows.map(row => [keyOf(row), row]));
-                const localRows = new Map(localState.pool.rows.map(row => [keyOf(row), row]));
-                const touched = new Set();
-                for (const [key, row] of localRows) {
-                  const savedRow = sourceRows.get(key);
-                  if (!savedRow || savedRow.tier !== row.tier) touched.add(key);
-                }
-                for (const [key, row] of remoteRows) {
-                  const savedRow = sourceRows.get(key);
-                  if (!savedRow || savedRow.tier !== row.tier) touched.add(key);
-                }
-                for (const key of touched) {
-                  const localTier = localRows.get(key)?.tier ?? null;
-                  const remoteTier = remoteRows.get(key)?.tier ?? null;
-                  if (localTier !== remoteTier) overlap = true;
-                }
-              } else if (!equal(normalizeField('modelPool', previous), normalizeField('modelPool', remote))) {
-                overlap = true;
-              }
+            } else if (!equal(previous, remote)) {
+              // Saving replaces the entire ordered pool. Do not rebase competing pool edits onto
+              // the new revision: that could overwrite the first save, even after a second review.
+              setFeedback('poolReviewConflict');
+              return;
             }
           }
           // Whole-value three-way for policy, roles and watchdog. expertRoles compares raw values so the
@@ -1939,13 +1934,14 @@ window.__ModuleLoader__.load({
             if (!equal(normalizeField(field, draft.source[field]), normalizeField(field, remote))) overlap = true;
           }
           const changed = Object.keys(changes).length > 0;
-          setDraft(changed ? { ...draft, changes, source: current.value, revision: current.revision, epoch } : null);
+          const poolBase = Object.hasOwn(changes, 'modelPool') ? structuredClone(current.value.modelPool) : undefined;
+          setDraft(changed ? { ...draft, changes, poolBase, source: current.value, revision: current.revision, epoch } : null);
           setFeedback(changed ? (overlap ? 'reviewOverlap' : 'review') : 'noChanges');
         }
 
         async function save(event) {
           event.preventDefault();
-          if (!canEdit || !changed || busy.current) return;
+          if (!canEdit || !changed || isStale || busy.current) return;
           const before = snapshotSource.read();
           if (before.revision !== draft.revision) { setFeedback('conflict'); return; }
           if (!isReady(before) || !before.writable) return;
@@ -2015,7 +2011,7 @@ window.__ModuleLoader__.load({
 
         const problem = !epoch ? (ready ? 'offline' : 'loading') : mirrorState.error ? 'loadFailed'
           : saved.status === 'unavailable' ? 'unavailable' : !ready ? 'loading' : !saved.writable ? 'readOnly' : '';
-        const staleKind = draftFromOlderConnection ? 'reconnect' : 'conflict';
+        const staleKind = feedback === 'poolReviewConflict' ? feedback : draftFromOlderConnection ? 'reconnect' : 'conflict';
         const status = problem || (saving ? 'saving' : isStale ? staleKind : feedback || (changed ? 'pending' : ''));
         // Problems and unreviewed drafts stay at the top of the page; the save bar is the second copy.
         // Before the first loaded snapshot the page renders its own state box, so no banner is needed.
