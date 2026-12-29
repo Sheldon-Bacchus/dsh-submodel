@@ -6,9 +6,9 @@
 
 **请私下报告，不要开公开 issue。**
 
-本仓库尚未启用 GitHub 私密漏洞报告。启用后，可在 **Security** 页签选择
+本仓库已启用 GitHub 私密漏洞报告。请在 **Security** 页签选择
 [Report a vulnerability](https://github.com/Sheldon-Bacchus/swarm-system/security/advisories/new)。
-如果入口不可用，请勿在 issue、PR 或其他公开页面贴出漏洞细节。
+如入口临时不可用，请勿在 issue、PR 或其他公开页面贴出漏洞细节。
 
 私密 advisory 能让这件事在其他人读到细节之前完成：先确认、再修复、最后协调披露。
 

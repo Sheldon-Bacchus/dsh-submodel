@@ -874,6 +874,31 @@ await check('行为契约: client.js 注册左侧栏入口并复用 Editor，同
 });
 
 // ── 输出 ─────────────────────────────────────────────────────────────────────
+await check('行为契约: 统一模型池支持同档指针拖拽重排且不干扰其他档位', () => {
+  for (const snippet of ['draggable: true', 'onDragStart:', 'onDragOver:', 'onDragLeave:', 'onDrop:', 'onDragEnd:', 'data-submodel-dragging', 'data-submodel-drag-over', 'const reorderRow =']) {
+    assert(clientSource.includes(snippet), `UnifiedPoolFields must include ${snippet}`);
+  }
+  const start = clientSource.indexOf('const reorderRow = (key, fromTierIndex, toTierIndex) =>');
+  assert(start >= 0, 'reorderRow definition missing');
+  const body = sliceBraces(clientSource, clientSource.indexOf('{', start));
+  let updated = null;
+  const rows = [
+    { provider: 'p', model: 'w1', tier: 'work' },
+    { provider: 'p', model: 't1', tier: 'think' },
+    { provider: 'p', model: 'w2', tier: 'work' },
+    { provider: 'p', model: 'w3', tier: 'work' },
+  ];
+  const entriesOf = key => rows.map((row, index) => ({ row, index })).filter(entry => entry.row.tier === key);
+  const reorderRow = new Function('entriesOf', 'rows', 'updateRows', `return (key, fromTierIndex, toTierIndex) => ${body}`)(entriesOf, rows, next => { updated = next; });
+  reorderRow('work', 2, 0);
+  assertEqual(updated.map(row => row.model), ['w3', 't1', 'w1', 'w2'], 'drag within work tier reorders only work slots while leaving think in place');
+  updated = null;
+  reorderRow('work', 1, 1);
+  assertEqual(updated, null, 'no-op drop onto self does not emit an update');
+  reorderRow('work', -1, 0);
+  assertEqual(updated, null, 'out-of-bounds drag payload is ignored');
+});
+
 const failed = results.filter((row) => !row.ok);
 process.stdout.write(`${JSON.stringify({ total: results.length, failed: failed.length, results }, null, 2)}\n`);
 process.exit(failed.length === 0 ? 0 : 1);

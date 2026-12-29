@@ -429,6 +429,9 @@ window.__ModuleLoader__.load({
       .submodel-list {display:grid;gap:8px}
       .submodel-choice {display:grid;gap:12px;min-width:0;padding:12px 14px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px}
       .submodel-choice[data-submodel-primary] {background:var(--dsw-alias-card-fill)}
+      .submodel-choice[draggable="true"] {cursor:grab}
+      .submodel-choice[data-submodel-dragging] {opacity:.55;cursor:grabbing}
+      .submodel-choice[data-submodel-drag-over] {border-color:var(--dsw-alias-button-primary-fill);box-shadow:0 0 0 1px var(--dsw-alias-button-primary-fill)}
       .submodel-choice-head {display:flex;align-items:center;gap:10px;min-width:0}
       .submodel-rank {display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:6px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary);box-shadow:inset 0 0 0 1px var(--dsw-alias-border-l2)}
       .submodel-choice[data-submodel-primary] .submodel-rank {color:var(--dsw-alias-label-primary-foreground);background:var(--dsw-alias-button-primary-fill);box-shadow:none}
@@ -1040,6 +1043,8 @@ window.__ModuleLoader__.load({
       const state = poolState(value);
       const initialRows = state.mode === 'pool' ? state.pool.rows : [];
       const [edgeOpen, setEdgeOpen] = useState(() => initialRows.some(row => UI_EDGE_MODEL_TIERS.includes(row.tier)));
+      const [dragging, setDragging] = useState(null);
+      const [dragOver, setDragOver] = useState(null);
       if (state.mode !== 'pool') return null;
       const { defaultTier, paidBeforeFallback, rows } = state.pool;
       const updatePool = patch => change('modelPool', { ...state.pool, ...patch });
@@ -1051,6 +1056,16 @@ window.__ModuleLoader__.load({
         : catalogStatus === 'offline' ? translate('offline')
           : catalogStatus === 'error' ? translate('directoryFailedAll')
             : models.length > 0 ? translate('poolChoose') : translate('noModels');
+      const reorderRow = (key, fromTierIndex, toTierIndex) => {
+        const positions = entriesOf(key).map(entry => entry.index);
+        if (fromTierIndex === toTierIndex || fromTierIndex < 0 || toTierIndex < 0 || fromTierIndex >= positions.length || toTierIndex >= positions.length) return;
+        const tierRows = positions.map(position => rows[position]);
+        const [moved] = tierRows.splice(fromTierIndex, 1);
+        tierRows.splice(toTierIndex, 0, moved);
+        const nextRows = rows.slice();
+        positions.forEach((position, slot) => { nextRows[position] = tierRows[slot]; });
+        updateRows(nextRows);
+      };
       const moveRow = (key, tierIndex, by) => {
         const positions = entriesOf(key).map(entry => entry.index);
         const target = tierIndex + by;
@@ -1096,7 +1111,43 @@ window.__ModuleLoader__.load({
         const invalid = field => errors[field] ? 'true' : undefined;
         const providerErrorId = `${edgeId}-pool-${index}-provider`;
         const duplicate = errors.route;
-        return element('li', { key: `${index}:${keyOf(row)}`, className: 'submodel-choice', 'data-submodel-pool-row': String(index) },
+        const isDragging = dragging !== null && dragging.key === key && dragging.tierIndex === tierIndex;
+        const isDragOver = dragOver !== null && dragOver.key === key && dragOver.tierIndex === tierIndex && !isDragging;
+        const parseDragPayload = event => {
+          if (dragging && dragging.key === key) return dragging.tierIndex;
+          const raw = event.dataTransfer?.getData('text/plain') ?? '';
+          const prefix = `${key}:`;
+          if (!raw.startsWith(prefix)) return -1;
+          const parsed = Number.parseInt(raw.slice(prefix.length), 10);
+          return Number.isInteger(parsed) && String(parsed) === raw.slice(prefix.length) ? parsed : -1;
+        };
+        return element('li', {
+          key: `${index}:${keyOf(row)}`, className: 'submodel-choice', 'data-submodel-pool-row': String(index),
+          draggable: true, 'data-submodel-dragging': isDragging ? '' : undefined, 'data-submodel-drag-over': isDragOver ? '' : undefined,
+          onDragStart: event => {
+            if (event.target?.closest?.('input,select,textarea,button')) { event.preventDefault(); return; }
+            setDragging({ key, tierIndex });
+            setDragOver(null);
+            if (event.dataTransfer) { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', `${key}:${tierIndex}`); }
+          },
+          onDragOver: event => {
+            if (dragging && dragging.key !== key) return;
+            event.preventDefault();
+            if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+            if (!dragOver || dragOver.key !== key || dragOver.tierIndex !== tierIndex) setDragOver({ key, tierIndex });
+          },
+          onDragLeave: event => {
+            if (!event.currentTarget?.contains?.(event.relatedTarget) && dragOver && dragOver.key === key && dragOver.tierIndex === tierIndex) setDragOver(null);
+          },
+          onDrop: event => {
+            event.preventDefault();
+            const fromTierIndex = parseDragPayload(event);
+            setDragging(null);
+            setDragOver(null);
+            if (fromTierIndex >= 0 && fromTierIndex !== tierIndex) reorderRow(key, fromTierIndex, tierIndex);
+          },
+          onDragEnd: () => { setDragging(null); setDragOver(null); },
+        },
           element('div', { className: 'submodel-choice-head' },
             element('span', { className: 'submodel-rank', 'aria-hidden': 'true' }, String(tierIndex + 1)),
             element('div', { className: 'submodel-choice-title' },
