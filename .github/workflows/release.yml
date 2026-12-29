@@ -1,7 +1,7 @@
 # release.yml —— 用同一次检查过的 tarball 走 npm Trusted Publishing（OIDC）发布，不在本机/仓库保存任何 npm 令牌。
 #
 # 触发方式：
-#   1) push 注解 tag `v<版本>`：发布该 tag 对应的版本；
+#   1) push 注解 tag `swarm-system-v<版本>`：发布该 tag 对应的版本；
 #   2) 手动 workflow_dispatch：只接受已存在的注解 tag，用于复跑同一 tag，不接受新 tag。
 #
 # 发布契约（统一版计划 §7.1）：
@@ -197,6 +197,34 @@ jobs:
           echo "tgz=$TGZ" >> "$GITHUB_OUTPUT"
           echo "verifier=$VERIFIER" >> "$GITHUB_OUTPUT"
 
+      - name: 发布前校验并提取变更记录
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/changelog-section.mjs" <<'NODE'
+          import fs from 'node:fs';
+          const [version, outPath] = process.argv.slice(2);
+          const lines = fs.readFileSync('CHANGELOG.md', 'utf8').split(/\r?\n/);
+          const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const matcher = new RegExp('^##[ \\t]+' + escaped + '(?![0-9A-Za-z.-])');
+          const headings = lines.flatMap((line, i) => /^##[ \t]+/.test(line) ? [i] : []);
+          const matches = headings.filter((i) => matcher.test(lines[i]));
+          if (matches.length !== 1) {
+            console.error('CHANGELOG.md 必须恰好有一处 ## ' + version + ' 段');
+            process.exit(1);
+          }
+          const [start] = matches;
+          const end = headings.find((i) => i > start) ?? lines.length;
+          const body = lines.slice(start + 1, end).join('\n').trim();
+          if (!body) {
+            console.error('CHANGELOG.md 的 ' + version + ' 段为空');
+            process.exit(1);
+          }
+          fs.writeFileSync(outPath, body + '\n');
+          NODE
+          node "$RUNNER_TEMP/changelog-section.mjs" "$VERSION" "$RUNNER_TEMP/release-notes.md"
+
       - name: 检查发布目标是否已被占用
         env:
           VERSION: ${{ steps.tag.outputs.version }}
@@ -221,6 +249,7 @@ jobs:
           fi
           unset NODE_AUTH_TOKEN
           test -f "$TGZ"
+          # 现有 OIDC 路径使用默认 dist-tag；首发 RC 不走此步骤，维护者须另行用 --tag next 发布已核验的包。
           npm publish "$TGZ" --ignore-scripts --access public --provenance
 
       - name: 从 registry 复核同一内容摘要
@@ -257,33 +286,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.tag.outputs.tag }}
-          VERSION: ${{ steps.tag.outputs.version }}
         run: |
           set -euo pipefail
-          cat > "$RUNNER_TEMP/changelog-section.mjs" <<'NODE'
-          import fs from 'node:fs';
-          const [version, outPath] = process.argv.slice(2);
-          const lines = fs.readFileSync('CHANGELOG.md', 'utf8').split(/\r?\n/);
-          const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          const matcher = new RegExp('^##\\s+' + escaped + '(?![0-9A-Za-z.-])');
-          const start = lines.findIndex((line) => matcher.test(line));
-          if (start < 0) {
-            console.error('CHANGELOG.md 缺少 ' + version + ' 段');
-            process.exit(1);
-          }
-          let end = lines.length;
-          for (let i = start + 1; i < lines.length; i += 1) {
-            if (/^##\s/.test(lines[i])) { end = i; break; }
-          }
-          const body = lines.slice(start + 1, end).join('\n').trim();
-          if (!body) {
-            console.error('CHANGELOG.md 的 ' + version + ' 段为空');
-            process.exit(1);
-          }
-          fs.writeFileSync(outPath, body + '\n');
-          NODE
-          node "$RUNNER_TEMP/changelog-section.mjs" "$VERSION" "$RUNNER_TEMP/release-notes.md"
-
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
           else
